@@ -1,645 +1,645 @@
 import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type DragEvent,
-  type FormEvent,
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type DragEvent,
+    type FormEvent,
 } from "react";
 
 export type TripItemType = "spot" | "meal" | "stay" | "move";
 export type TripCurrencyCode = "JPY" | "HKD";
 
 export interface TripItineraryCard {
-  id: string;
-  dayNumber: number;
-  timeSlot: number | null;
-  itemType: TripItemType;
-  borderColor?: string;
-  destination: string;
-  transport: string;
-  cost: number;
-  currency: TripCurrencyCode;
-  referenceUrl: string;
-  bookingRef: string;
-  title: string;
-  desc: string;
-  assignees: string[];
-  due: string;
-  sortOrder?: number;
+    id: string;
+    dayNumber: number;
+    timeSlot: number | null;
+    itemType: TripItemType;
+    borderColor?: string;
+    destination: string;
+    transport: string;
+    cost: number;
+    currency: TripCurrencyCode;
+    referenceUrl: string;
+    bookingRef: string;
+    title: string;
+    desc: string;
+    assignees: string[];
+    due: string;
+    sortOrder?: number;
 }
 
 export interface TripKanbanColumn {
-  id: string;
-  dayNumber: number;
-  title: string;
-  color: string;
-  sortOrder?: number;
-  cards: TripItineraryCard[];
+    id: string;
+    dayNumber: number;
+    title: string;
+    color: string;
+    sortOrder?: number;
+    cards: TripItineraryCard[];
 }
 
 export interface TripExportPayload {
-  version: 1;
-  boardTitle: string;
-  baseDate: string;
-  exportedAt: string;
-  columns: TripKanbanColumn[];
+    version: 1;
+    boardTitle: string;
+    baseDate: string;
+    exportedAt: string;
+    columns: TripKanbanColumn[];
 }
 
 interface TripCardDraft {
-  dayNumber: string;
-  timeSlot: string;
-  itemType: TripItemType;
-  borderColor: string;
-  destination: string;
-  transport: string;
-  cost: string;
-  currency: TripCurrencyCode;
-  referenceUrl: string;
-  bookingRef: string;
-  title: string;
-  desc: string;
-  assignees: string;
-  due: string;
-  col: string;
+    dayNumber: string;
+    timeSlot: string;
+    itemType: TripItemType;
+    borderColor: string;
+    destination: string;
+    transport: string;
+    cost: string;
+    currency: TripCurrencyCode;
+    referenceUrl: string;
+    bookingRef: string;
+    title: string;
+    desc: string;
+    assignees: string;
+    due: string;
+    col: string;
 }
 
 interface TripCardEditorState {
-  card: TripItineraryCard;
-  isNew: boolean;
+    card: TripItineraryCard;
+    isNew: boolean;
 }
 
 const DEFAULT_BASE_DATE = "2026-11-08";
 const STORAGE_KEY = "trip_kanban_primary_v1";
 
 const ITEM_TYPE_OPTIONS: {
-  value: TripItemType;
-  label: string;
-  badge: string;
-  defaultColor: string;
+    value: TripItemType;
+    label: string;
+    badge: string;
+    defaultColor: string;
 }[] = [
-  { value: "spot", label: "場所", badge: "📍 場所", defaultColor: "#00A651" },
-  { value: "meal", label: "食事", badge: "🍽️ 食事", defaultColor: "#FF0000" },
-  { value: "stay", label: "宿泊", badge: "🏨 宿泊", defaultColor: "#FFD400" },
-  { value: "move", label: "移動", badge: "🚃 移動", defaultColor: "#0000FF" },
-];
+        { value: "spot", label: "場所", badge: "📍 場所", defaultColor: "#00A651" },
+        { value: "meal", label: "食事", badge: "🍽️ 食事", defaultColor: "#FF0000" },
+        { value: "stay", label: "宿泊", badge: "🏨 宿泊", defaultColor: "#FFD400" },
+        { value: "move", label: "移動", badge: "🚃 移動", defaultColor: "#0000FF" },
+    ];
 
 const BORDER_COLOR_PRESETS: { label: string; color: string }[] = [
-  { label: "レッド（食事）", color: "#FF0000" },
-  { label: "ブルー（移動）", color: "#0000FF" },
-  { label: "グリーン（場所）", color: "#00A651" },
-  { label: "イエロー（宿泊）", color: "#FFD400" },
-  { label: "マゼンタ", color: "#FF00AA" },
-  { label: "ブラック", color: "#000000" },
+    { label: "レッド（食事）", color: "#FF0000" },
+    { label: "ブルー（移動）", color: "#0000FF" },
+    { label: "グリーン（場所）", color: "#00A651" },
+    { label: "イエロー（宿泊）", color: "#FFD400" },
+    { label: "マゼンタ", color: "#FF00AA" },
+    { label: "ブラック", color: "#000000" },
 ];
 
 const DEFAULT_COLUMNS: TripKanbanColumn[] = [
-  {
-    id: "day-1",
-    dayNumber: 1,
-    title: "1日目",
-    color: "#FF0000",
-    sortOrder: 0,
-    cards: [
-      {
-        id: "sample-1",
+    {
+        id: "day-1",
         dayNumber: 1,
-        timeSlot: 550,
-        itemType: "spot",
-        borderColor: "#00A651",
-        destination: "下瀬美術館",
-        transport: "バス・徒歩",
-        cost: 2000,
-        currency: "JPY",
-        referenceUrl: "https://simose-museum.jp/",
-        bookingRef: "9:30-17:00",
-        title: "09:10 到着｜下瀬美術館",
-        desc: "サンプルデータ。JSONアップロードで上書きできます。",
-        assignees: ["西村"],
-        due: "",
+        title: "1日目",
+        color: "#FF0000",
         sortOrder: 0,
-      },
-    ],
-  },
-  {
-    id: "day-2",
-    dayNumber: 2,
-    title: "2日目",
-    color: "#0000FF",
-    sortOrder: 1,
-    cards: [],
-  },
-  {
-    id: "day-3",
-    dayNumber: 3,
-    title: "3日目",
-    color: "#00A651",
-    sortOrder: 2,
-    cards: [],
-  },
+        cards: [
+            {
+                id: "sample-1",
+                dayNumber: 1,
+                timeSlot: 550,
+                itemType: "spot",
+                borderColor: "#00A651",
+                destination: "下瀬美術館",
+                transport: "バス・徒歩",
+                cost: 2000,
+                currency: "JPY",
+                referenceUrl: "https://simose-museum.jp/",
+                bookingRef: "9:30-17:00",
+                title: "09:10 到着｜下瀬美術館",
+                desc: "サンプルデータ。JSONアップロードで上書きできます。",
+                assignees: ["西村"],
+                due: "",
+                sortOrder: 0,
+            },
+        ],
+    },
+    {
+        id: "day-2",
+        dayNumber: 2,
+        title: "2日目",
+        color: "#0000FF",
+        sortOrder: 1,
+        cards: [],
+    },
+    {
+        id: "day-3",
+        dayNumber: 3,
+        title: "3日目",
+        color: "#00A651",
+        sortOrder: 2,
+        cards: [],
+    },
 ];
 
 function isItemType(value: string): value is TripItemType {
-  return value === "spot" || value === "meal" || value === "stay" || value === "move";
+    return value === "spot" || value === "meal" || value === "stay" || value === "move";
 }
 
 function parseTimeSlotMinutes(value: unknown): number | null {
-  if (typeof value === "number") {
-    return Number.isInteger(value) && value >= 0 && value < 1440 ? value : null;
-  }
-  const match = /^(\d{1,2}):(\d{2})/.exec(String(value ?? "").trim());
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return null;
-  return hours * 60 + minutes;
+    if (typeof value === "number") {
+        return Number.isInteger(value) && value >= 0 && value < 1440 ? value : null;
+    }
+    const match = /^(\d{1,2}):(\d{2})/.exec(String(value ?? "").trim());
+    if (!match) return null;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours > 23 || minutes > 59) return null;
+    return hours * 60 + minutes;
 }
 
 function formatTimeSlot(minutes: number | null): string {
-  if (minutes === null || !Number.isInteger(minutes) || minutes < 0 || minutes >= 1440) {
-    return "";
-  }
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return `${String(hours).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+    if (minutes === null || !Number.isInteger(minutes) || minutes < 0 || minutes >= 1440) {
+        return "";
+    }
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return `${String(hours).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 
 function getDefaultColorForType(itemType: TripItemType): string {
-  return ITEM_TYPE_OPTIONS.find((opt) => opt.value === itemType)?.defaultColor ?? "#00A651";
+    return ITEM_TYPE_OPTIONS.find((opt) => opt.value === itemType)?.defaultColor ?? "#00A651";
 }
 
 function getTypeInfo(itemType: TripItemType) {
-  return ITEM_TYPE_OPTIONS.find((opt) => opt.value === itemType) ?? ITEM_TYPE_OPTIONS[0];
+    return ITEM_TYPE_OPTIONS.find((opt) => opt.value === itemType) ?? ITEM_TYPE_OPTIONS[0];
 }
 
 function isValidHexColor(color: string): boolean {
-  return /^#[0-9a-fA-F]{6}$/.test(color.trim());
+    return /^#[0-9a-fA-F]{6}$/.test(color.trim());
 }
 
 function resolveCardBorderColor(card: TripItineraryCard): string {
-  if (card.borderColor && isValidHexColor(card.borderColor)) {
-    return card.borderColor.trim();
-  }
-  return getDefaultColorForType(card.itemType);
+    if (card.borderColor && isValidHexColor(card.borderColor)) {
+        return card.borderColor.trim();
+    }
+    return getDefaultColorForType(card.itemType);
 }
 
 function formatMoney(amount: number, currency: TripCurrencyCode): string {
-  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
-  return currency === "HKD"
-    ? `HK$${safe.toLocaleString("en-US")}`
-    : `¥${safe.toLocaleString("ja-JP")}`;
+    const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+    return currency === "HKD"
+        ? `HK$${safe.toLocaleString("en-US")}`
+        : `¥${safe.toLocaleString("ja-JP")}`;
 }
 
 function computeDateForDay(baseDateStr: string, dayNumber: number): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseDateStr.trim());
-  if (!match) return `${dayNumber}日目`;
-  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  if (Number.isNaN(dt.getTime())) return `${dayNumber}日目`;
-  dt.setUTCDate(dt.getUTCDate() + Math.max(0, (Number(dayNumber) || 1) - 1));
-  const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
-  return `${dt.getUTCFullYear()}/${String(dt.getUTCMonth() + 1).padStart(2, "0")}/${String(
-    dt.getUTCDate()
-  ).padStart(2, "0")} (${weekdays[dt.getUTCDay()] ?? ""})`;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseDateStr.trim());
+    if (!match) return `${dayNumber}日目`;
+    const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    if (Number.isNaN(dt.getTime())) return `${dayNumber}日目`;
+    dt.setUTCDate(dt.getUTCDate() + Math.max(0, (Number(dayNumber) || 1) - 1));
+    const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
+    return `${dt.getUTCFullYear()}/${String(dt.getUTCMonth() + 1).padStart(2, "0")}/${String(
+        dt.getUTCDate()
+    ).padStart(2, "0")} (${weekdays[dt.getUTCDay()] ?? ""})`;
 }
 
 function normalizeDayColumns(rawCols: TripKanbanColumn[]): TripKanbanColumn[] {
-  if (!Array.isArray(rawCols) || rawCols.length === 0) return [];
-  return rawCols.map((col, idx) => {
-    const inferredDay =
-      typeof col.dayNumber === "number" && col.dayNumber > 0 ? col.dayNumber : idx + 1;
-    const cardsWithDay = (Array.isArray(col.cards) ? col.cards : [])
-      .map((card, cardIdx) => {
-        const normalizedType: TripItemType = isItemType(String(card.itemType ?? ""))
-          ? (card.itemType as TripItemType)
-          : "spot";
-        return {
-          ...card,
-          id: String(card.id || `trip-${Date.now()}-${cardIdx}`),
-          dayNumber:
-            typeof card.dayNumber === "number" && card.dayNumber > 0
-              ? card.dayNumber
-              : inferredDay,
-          itemType: normalizedType,
-          borderColor: resolveCardBorderColor({ ...card, itemType: normalizedType }),
-          assignees: Array.isArray(card.assignees)
-            ? card.assignees.map((a) => String(a).trim()).filter(Boolean)
-            : [],
-          currency: card.currency === "HKD" ? ("HKD" as const) : ("JPY" as const),
-          cost: typeof card.cost === "number" && Number.isFinite(card.cost) ? card.cost : 0,
-          destination: String(card.destination ?? ""),
-          transport: String(card.transport ?? ""),
-          timeSlot: parseTimeSlotMinutes(card.timeSlot),
-          referenceUrl: String(card.referenceUrl ?? ""),
-          bookingRef: String(card.bookingRef ?? ""),
-          title: String(card.title ?? ""),
-          desc: String(card.desc ?? ""),
-          due: String(card.due ?? ""),
-          sortOrder: card.sortOrder ?? cardIdx,
-        };
-      })
-      .sort((a, b) => {
-        const td =
-          (a.timeSlot ?? Number.POSITIVE_INFINITY) -
-          (b.timeSlot ?? Number.POSITIVE_INFINITY);
-        return td !== 0 ? td : (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
-      });
+    if (!Array.isArray(rawCols) || rawCols.length === 0) return [];
+    return rawCols.map((col, idx) => {
+        const inferredDay =
+            typeof col.dayNumber === "number" && col.dayNumber > 0 ? col.dayNumber : idx + 1;
+        const cardsWithDay = (Array.isArray(col.cards) ? col.cards : [])
+            .map((card, cardIdx) => {
+                const normalizedType: TripItemType = isItemType(String(card.itemType ?? ""))
+                    ? (card.itemType as TripItemType)
+                    : "spot";
+                return {
+                    ...card,
+                    id: String(card.id || `trip-${Date.now()}-${cardIdx}`),
+                    dayNumber:
+                        typeof card.dayNumber === "number" && card.dayNumber > 0
+                            ? card.dayNumber
+                            : inferredDay,
+                    itemType: normalizedType,
+                    borderColor: resolveCardBorderColor({ ...card, itemType: normalizedType }),
+                    assignees: Array.isArray(card.assignees)
+                        ? card.assignees.map((a) => String(a).trim()).filter(Boolean)
+                        : [],
+                    currency: card.currency === "HKD" ? ("HKD" as const) : ("JPY" as const),
+                    cost: typeof card.cost === "number" && Number.isFinite(card.cost) ? card.cost : 0,
+                    destination: String(card.destination ?? ""),
+                    transport: String(card.transport ?? ""),
+                    timeSlot: parseTimeSlotMinutes(card.timeSlot),
+                    referenceUrl: String(card.referenceUrl ?? ""),
+                    bookingRef: String(card.bookingRef ?? ""),
+                    title: String(card.title ?? ""),
+                    desc: String(card.desc ?? ""),
+                    due: String(card.due ?? ""),
+                    sortOrder: card.sortOrder ?? cardIdx,
+                };
+            })
+            .sort((a, b) => {
+                const td =
+                    (a.timeSlot ?? Number.POSITIVE_INFINITY) -
+                    (b.timeSlot ?? Number.POSITIVE_INFINITY);
+                return td !== 0 ? td : (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+            });
 
-    const fallbackColors = ["#FF0000", "#0000FF", "#00A651", "#FFD400"];
-    return {
-      ...col,
-      id: String(col.id || `day-${inferredDay}`),
-      dayNumber: inferredDay,
-      title: String(col.title || `${inferredDay}日目`),
-      color: col.color && isValidHexColor(col.color) ? col.color : fallbackColors[idx % fallbackColors.length],
-      sortOrder: col.sortOrder ?? idx,
-      cards: cardsWithDay,
-    };
-  });
+        const fallbackColors = ["#FF0000", "#0000FF", "#00A651", "#FFD400"];
+        return {
+            ...col,
+            id: String(col.id || `day-${inferredDay}`),
+            dayNumber: inferredDay,
+            title: String(col.title || `${inferredDay}日目`),
+            color: col.color && isValidHexColor(col.color) ? col.color : fallbackColors[idx % fallbackColors.length],
+            sortOrder: col.sortOrder ?? idx,
+            cards: cardsWithDay,
+        };
+    });
 }
 
 function loadSavedState(): { columns: TripKanbanColumn[]; baseDate: string; boardTitle: string } {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return {
-        columns: DEFAULT_COLUMNS,
-        baseDate: DEFAULT_BASE_DATE,
-        boardTitle: "TRIP KANBAN",
-      };
+    try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+            return {
+                columns: DEFAULT_COLUMNS,
+                baseDate: DEFAULT_BASE_DATE,
+                boardTitle: "TRIP KANBAN",
+            };
+        }
+        const parsed = JSON.parse(raw) as Partial<TripExportPayload>;
+        const cols = Array.isArray(parsed.columns) && parsed.columns.length > 0
+            ? normalizeDayColumns(parsed.columns)
+            : DEFAULT_COLUMNS;
+        return {
+            columns: cols,
+            baseDate: typeof parsed.baseDate === "string" && parsed.baseDate.trim()
+                ? parsed.baseDate.trim()
+                : DEFAULT_BASE_DATE,
+            boardTitle: typeof parsed.boardTitle === "string" && parsed.boardTitle.trim()
+                ? parsed.boardTitle.trim()
+                : "TRIP KANBAN",
+        };
+    } catch {
+        return {
+            columns: DEFAULT_COLUMNS,
+            baseDate: DEFAULT_BASE_DATE,
+            boardTitle: "TRIP KANBAN",
+        };
     }
-    const parsed = JSON.parse(raw) as Partial<TripExportPayload>;
-    const cols = Array.isArray(parsed.columns) && parsed.columns.length > 0
-      ? normalizeDayColumns(parsed.columns)
-      : DEFAULT_COLUMNS;
-    return {
-      columns: cols,
-      baseDate: typeof parsed.baseDate === "string" && parsed.baseDate.trim()
-        ? parsed.baseDate.trim()
-        : DEFAULT_BASE_DATE,
-      boardTitle: typeof parsed.boardTitle === "string" && parsed.boardTitle.trim()
-        ? parsed.boardTitle.trim()
-        : "TRIP KANBAN",
-    };
-  } catch {
-    return {
-      columns: DEFAULT_COLUMNS,
-      baseDate: DEFAULT_BASE_DATE,
-      boardTitle: "TRIP KANBAN",
-    };
-  }
 }
 
 export default function TripKanbanBoard() {
-  const initial = loadSavedState();
-  const [boardTitle, setBoardTitle] = useState<string>(initial.boardTitle);
-  const [baseDate, setBaseDate] = useState<string>(initial.baseDate);
-  const [columns, setColumns] = useState<TripKanbanColumn[]>(initial.columns);
-  const [selectedDayFilter, setSelectedDayFilter] = useState<string>("all");
-  const [draggedCard, setDraggedCard] = useState<{
-    card: TripItineraryCard;
-    sourceColId: string;
-  } | null>(null);
-  const [draggedColumnIndex, setDraggedColumnIndex] = useState<number | null>(null);
-  const [editor, setEditor] = useState<TripCardEditorState | null>(null);
-  const [draft, setDraft] = useState<TripCardDraft>({
-    dayNumber: "1",
-    timeSlot: "",
-    itemType: "spot",
-    borderColor: "#00A651",
-    destination: "",
-    transport: "",
-    cost: "0",
-    currency: "JPY",
-    referenceUrl: "",
-    bookingRef: "",
-    title: "",
-    desc: "",
-    assignees: "",
-    due: "",
-    col: "day-1",
-  });
-  const [toast, setToast] = useState("");
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    try {
-      const payload: TripExportPayload = {
-        version: 1,
-        boardTitle,
-        baseDate,
-        exportedAt: new Date().toISOString(),
-        columns,
-      };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // ignore quota errors
-    }
-  }, [boardTitle, baseDate, columns]);
-
-  useEffect(
-    () => () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    },
-    []
-  );
-
-  const notify = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(""), 3500);
-  }, []);
-
-  // JSONダウンロード
-  const handleExportJson = () => {
-    const payload: TripExportPayload = {
-      version: 1,
-      boardTitle,
-      baseDate,
-      exportedAt: new Date().toISOString(),
-      columns: normalizeDayColumns(columns),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `trip-kanban-${baseDate || "data"}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    notify(`JSONファイルをダウンロードしました (${a.download})`);
-  };
-
-  // JSONアップロード
-  const handleImportJson = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as unknown;
-
-      let nextCols: TripKanbanColumn[] = [];
-      let nextBaseDate = baseDate;
-      let nextTitle = boardTitle;
-
-      if (Array.isArray(parsed)) {
-        nextCols = normalizeDayColumns(parsed as TripKanbanColumn[]);
-      } else if (parsed && typeof parsed === "object") {
-        const obj = parsed as Partial<TripExportPayload>;
-        if (!Array.isArray(obj.columns)) {
-          throw new Error("JSONに columns 配列が含まれていません。");
-        }
-        nextCols = normalizeDayColumns(obj.columns);
-        if (typeof obj.baseDate === "string" && obj.baseDate.trim()) {
-          nextBaseDate = obj.baseDate.trim();
-        }
-        if (typeof obj.boardTitle === "string" && obj.boardTitle.trim()) {
-          nextTitle = obj.boardTitle.trim();
-        }
-      } else {
-        throw new Error("JSON形式が正しくありません。");
-      }
-
-      if (nextCols.length === 0) {
-        throw new Error("カラムが0件のため読み込めません。");
-      }
-
-      setColumns(nextCols);
-      setBaseDate(nextBaseDate);
-      setBoardTitle(nextTitle);
-      setSelectedDayFilter("all");
-      const totalCards = nextCols.reduce((sum, c) => sum + c.cards.length, 0);
-      notify(`JSON読込完了: ${nextCols.length}カラム / ${totalCards}件`);
-    } catch (err) {
-      notify(err instanceof Error ? `読込失敗: ${err.message}` : "JSON読込に失敗しました");
-    }
-  };
-
-  const handleResetSample = () => {
-    setColumns(DEFAULT_COLUMNS);
-    setBaseDate(DEFAULT_BASE_DATE);
-    setBoardTitle("TRIP KANBAN");
-    setSelectedDayFilter("all");
-    notify("初期サンプルデータにリセットしました");
-  };
-
-  const handleAddDayColumn = () => {
-    const maxDay = columns.reduce((max, col) => Math.max(max, col.dayNumber || 1), 0);
-    const nextDay = maxDay + 1;
-    const palette = ["#FF0000", "#0000FF", "#00A651", "#FFD400"];
-    const newCol: TripKanbanColumn = {
-      id: `day-${nextDay}-${Date.now()}`,
-      dayNumber: nextDay,
-      title: `${nextDay}日目`,
-      color: palette[(nextDay - 1) % palette.length],
-      sortOrder: columns.length,
-      cards: [],
-    };
-    setColumns((prev) => [...prev, newCol]);
-    notify(`${nextDay}日目カラムを追加しました`);
-  };
-
-  const openCardEditor = (
-    card: TripItineraryCard | null,
-    defaultColId = columns[0]?.id ?? "day-1"
-  ) => {
-    const targetCol =
-      card === null
-        ? columns.find((c) => c.id === defaultColId) ?? columns[0]
-        : columns.find((column) => column.cards.some((item) => item.id === card.id)) ??
-          columns[0];
-
-    const resolvedColId = targetCol?.id ?? defaultColId;
-    const resolvedDayNum = card?.dayNumber ?? targetCol?.dayNumber ?? 1;
-    const resolvedType: TripItemType = card?.itemType ?? "spot";
-    const resolvedColor = card
-      ? resolveCardBorderColor(card)
-      : getDefaultColorForType(resolvedType);
-
-    const initialCard: TripItineraryCard =
-      card ?? {
-        id: `trip-${Date.now()}`,
-        dayNumber: resolvedDayNum,
-        timeSlot: null,
-        itemType: resolvedType,
-        borderColor: resolvedColor,
+    const initial = loadSavedState();
+    const [boardTitle, setBoardTitle] = useState<string>(initial.boardTitle);
+    const [baseDate, setBaseDate] = useState<string>(initial.baseDate);
+    const [columns, setColumns] = useState<TripKanbanColumn[]>(initial.columns);
+    const [selectedDayFilter, setSelectedDayFilter] = useState<string>("all");
+    const [draggedCard, setDraggedCard] = useState<{
+        card: TripItineraryCard;
+        sourceColId: string;
+    } | null>(null);
+    const [draggedColumnIndex, setDraggedColumnIndex] = useState<number | null>(null);
+    const [editor, setEditor] = useState<TripCardEditorState | null>(null);
+    const [draft, setDraft] = useState<TripCardDraft>({
+        dayNumber: "1",
+        timeSlot: "",
+        itemType: "spot",
+        borderColor: "#00A651",
         destination: "",
         transport: "",
-        cost: 0,
+        cost: "0",
         currency: "JPY",
         referenceUrl: "",
         bookingRef: "",
         title: "",
         desc: "",
-        assignees: [],
+        assignees: "",
         due: "",
-      };
-
-    setDraft({
-      dayNumber: String(initialCard.dayNumber ?? resolvedDayNum),
-      timeSlot: formatTimeSlot(initialCard.timeSlot),
-      itemType: resolvedType,
-      borderColor: resolvedColor,
-      destination: initialCard.destination ?? "",
-      transport: initialCard.transport ?? "",
-      cost: String(initialCard.cost ?? 0),
-      currency: initialCard.currency ?? "JPY",
-      referenceUrl: initialCard.referenceUrl ?? "",
-      bookingRef: initialCard.bookingRef ?? "",
-      title: initialCard.title,
-      desc: initialCard.desc,
-      assignees: initialCard.assignees.join(", "),
-      due: initialCard.due,
-      col: resolvedColId,
+        col: "day-1",
     });
-    setEditor({ card: initialCard, isNew: card === null });
-  };
+    const [toast, setToast] = useState("");
+    const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleCardDragStart = (
-    event: DragEvent<HTMLElement>,
-    card: TripItineraryCard,
-    sourceColId: string
-  ) => {
-    event.stopPropagation();
-    setDraggedCard({ card, sourceColId });
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", card.id);
-  };
+    useEffect(() => {
+        try {
+            const payload: TripExportPayload = {
+                version: 1,
+                boardTitle,
+                baseDate,
+                exportedAt: new Date().toISOString(),
+                columns,
+            };
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch {
+            // ignore quota errors
+        }
+    }, [boardTitle, baseDate, columns]);
 
-  const handleCardDrop = (event: DragEvent<HTMLElement>, targetColId: string) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!draggedCard) return;
+    useEffect(
+        () => () => {
+            if (toastTimer.current) clearTimeout(toastTimer.current);
+        },
+        []
+    );
 
-    const { card, sourceColId } = draggedCard;
-    setDraggedCard(null);
-    if (sourceColId === targetColId) return;
+    const notify = useCallback((message: string) => {
+        setToast(message);
+        if (toastTimer.current) clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => setToast(""), 3500);
+    }, []);
 
-    const targetColumn = columns.find((col) => col.id === targetColId);
-    const movedCard: TripItineraryCard = {
-      ...card,
-      dayNumber: targetColumn?.dayNumber ?? card.dayNumber,
+    // JSONダウンロード
+    const handleExportJson = () => {
+        const payload: TripExportPayload = {
+            version: 1,
+            boardTitle,
+            baseDate,
+            exportedAt: new Date().toISOString(),
+            columns: normalizeDayColumns(columns),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], {
+            type: "application/json;charset=utf-8",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `trip-kanban-${baseDate || "data"}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        notify(`JSONファイルをダウンロードしました (${a.download})`);
     };
 
-    setColumns((prev) =>
-      normalizeDayColumns(
-        prev.map((col) => {
-          if (col.id === sourceColId) {
-            return { ...col, cards: col.cards.filter((c) => c.id !== card.id) };
-          }
-          if (col.id === targetColId) {
-            return { ...col, cards: [...col.cards, movedCard] };
-          }
-          return col;
-        })
-      )
-    );
-    notify(`「${card.title}」を ${targetColumn?.title ?? targetColId} に移動しました`);
-  };
+    // JSONアップロード
+    const handleImportJson = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
 
-  const handleColumnDrop = (event: DragEvent<HTMLElement>, targetIndex: number) => {
-    event.preventDefault();
-    if (draggedColumnIndex === null || draggedColumnIndex === targetIndex) {
-      setDraggedColumnIndex(null);
-      return;
-    }
-    const fromIndex = draggedColumnIndex;
-    setDraggedColumnIndex(null);
+        try {
+            const text = await file.text();
+            const parsed = JSON.parse(text) as unknown;
 
-    setColumns((prev) => {
-      const reordered = [...prev];
-      const [moved] = reordered.splice(fromIndex, 1);
-      reordered.splice(targetIndex, 0, moved);
-      return reordered.map((col, idx) => ({ ...col, sortOrder: idx }));
-    });
-    notify("カラム順序を更新しました");
-  };
+            let nextCols: TripKanbanColumn[] = [];
+            let nextBaseDate = baseDate;
+            let nextTitle = boardTitle;
 
-  const handleSave = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!editor) return;
+            if (Array.isArray(parsed)) {
+                nextCols = normalizeDayColumns(parsed as TripKanbanColumn[]);
+            } else if (parsed && typeof parsed === "object") {
+                const obj = parsed as Partial<TripExportPayload>;
+                if (!Array.isArray(obj.columns)) {
+                    throw new Error("JSONに columns 配列が含まれていません。");
+                }
+                nextCols = normalizeDayColumns(obj.columns);
+                if (typeof obj.baseDate === "string" && obj.baseDate.trim()) {
+                    nextBaseDate = obj.baseDate.trim();
+                }
+                if (typeof obj.boardTitle === "string" && obj.boardTitle.trim()) {
+                    nextTitle = obj.boardTitle.trim();
+                }
+            } else {
+                throw new Error("JSON形式が正しくありません。");
+            }
 
-    const destination = draft.destination.trim();
-    const title = draft.title.trim() || destination;
-    if (!title) return;
+            if (nextCols.length === 0) {
+                throw new Error("カラムが0件のため読み込めません。");
+            }
 
-    const targetColumn = columns.find((c) => c.id === draft.col);
-    const parsedDay =
-      parseInt(draft.dayNumber, 10) > 0
-        ? parseInt(draft.dayNumber, 10)
-        : targetColumn?.dayNumber ?? 1;
-
-    const updatedCard: TripItineraryCard = {
-      id: editor.card.id,
-      dayNumber: parsedDay,
-      timeSlot: parseTimeSlotMinutes(draft.timeSlot),
-      itemType: draft.itemType,
-      borderColor: isValidHexColor(draft.borderColor)
-        ? draft.borderColor.trim()
-        : getDefaultColorForType(draft.itemType),
-      destination,
-      transport: draft.transport.trim(),
-      cost: Math.max(0, Number(draft.cost) || 0),
-      currency: draft.currency,
-      referenceUrl: draft.referenceUrl.trim(),
-      bookingRef: draft.bookingRef.trim(),
-      title,
-      desc: draft.desc.trim(),
-      assignees: draft.assignees
-        .split(",")
-        .map((a) => a.trim())
-        .filter(Boolean),
-      due: draft.due.trim(),
+            setColumns(nextCols);
+            setBaseDate(nextBaseDate);
+            setBoardTitle(nextTitle);
+            setSelectedDayFilter("all");
+            const totalCards = nextCols.reduce((sum, c) => sum + c.cards.length, 0);
+            notify(`JSON読込完了: ${nextCols.length}カラム / ${totalCards}件`);
+        } catch (err) {
+            notify(err instanceof Error ? `読込失敗: ${err.message}` : "JSON読込に失敗しました");
+        }
     };
 
-    setColumns((prev) =>
-      normalizeDayColumns(
-        prev.map((col) => {
-          const rest = col.cards.filter((c) => c.id !== updatedCard.id);
-          return col.id === draft.col ? { ...col, cards: [...rest, updatedCard] } : { ...col, cards: rest };
-        })
-      )
-    );
-    notify(editor.isNew ? `「${title}」を作成しました` : `「${title}」を更新しました`);
-    setEditor(null);
-  };
-
-  const handleDelete = () => {
-    if (!editor || editor.isNew) return;
-    const targetId = editor.card.id;
-    const targetTitle = editor.card.title;
-    setColumns((prev) =>
-      prev.map((col) => ({
-        ...col,
-        cards: col.cards.filter((c) => c.id !== targetId),
-      }))
-    );
-    notify(`「${targetTitle}」を削除しました`);
-    setEditor(null);
-  };
-
-  useEffect(() => {
-    if (!editor) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setEditor(null);
+    const handleResetSample = () => {
+        setColumns(DEFAULT_COLUMNS);
+        setBaseDate(DEFAULT_BASE_DATE);
+        setBoardTitle("TRIP KANBAN");
+        setSelectedDayFilter("all");
+        notify("初期サンプルデータにリセットしました");
     };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [editor]);
 
-  const availableDays = Array.from(
-    new Set(columns.map((col) => Number(col.dayNumber) || 1))
-  ).sort((a, b) => a - b);
+    const handleAddDayColumn = () => {
+        const maxDay = columns.reduce((max, col) => Math.max(max, col.dayNumber || 1), 0);
+        const nextDay = maxDay + 1;
+        const palette = ["#FF0000", "#0000FF", "#00A651", "#FFD400"];
+        const newCol: TripKanbanColumn = {
+            id: `day-${nextDay}-${Date.now()}`,
+            dayNumber: nextDay,
+            title: `${nextDay}日目`,
+            color: palette[(nextDay - 1) % palette.length],
+            sortOrder: columns.length,
+            cards: [],
+        };
+        setColumns((prev) => [...prev, newCol]);
+        notify(`${nextDay}日目カラムを追加しました`);
+    };
 
-  return (
-    <section className="kanban-view">
-      <style>{`
+    const openCardEditor = (
+        card: TripItineraryCard | null,
+        defaultColId = columns[0]?.id ?? "day-1"
+    ) => {
+        const targetCol =
+            card === null
+                ? columns.find((c) => c.id === defaultColId) ?? columns[0]
+                : columns.find((column) => column.cards.some((item) => item.id === card.id)) ??
+                columns[0];
+
+        const resolvedColId = targetCol?.id ?? defaultColId;
+        const resolvedDayNum = card?.dayNumber ?? targetCol?.dayNumber ?? 1;
+        const resolvedType: TripItemType = card?.itemType ?? "spot";
+        const resolvedColor = card
+            ? resolveCardBorderColor(card)
+            : getDefaultColorForType(resolvedType);
+
+        const initialCard: TripItineraryCard =
+            card ?? {
+                id: `trip-${Date.now()}`,
+                dayNumber: resolvedDayNum,
+                timeSlot: null,
+                itemType: resolvedType,
+                borderColor: resolvedColor,
+                destination: "",
+                transport: "",
+                cost: 0,
+                currency: "JPY",
+                referenceUrl: "",
+                bookingRef: "",
+                title: "",
+                desc: "",
+                assignees: [],
+                due: "",
+            };
+
+        setDraft({
+            dayNumber: String(initialCard.dayNumber ?? resolvedDayNum),
+            timeSlot: formatTimeSlot(initialCard.timeSlot),
+            itemType: resolvedType,
+            borderColor: resolvedColor,
+            destination: initialCard.destination ?? "",
+            transport: initialCard.transport ?? "",
+            cost: String(initialCard.cost ?? 0),
+            currency: initialCard.currency ?? "JPY",
+            referenceUrl: initialCard.referenceUrl ?? "",
+            bookingRef: initialCard.bookingRef ?? "",
+            title: initialCard.title,
+            desc: initialCard.desc,
+            assignees: initialCard.assignees.join(", "),
+            due: initialCard.due,
+            col: resolvedColId,
+        });
+        setEditor({ card: initialCard, isNew: card === null });
+    };
+
+    const handleCardDragStart = (
+        event: DragEvent<HTMLElement>,
+        card: TripItineraryCard,
+        sourceColId: string
+    ) => {
+        event.stopPropagation();
+        setDraggedCard({ card, sourceColId });
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", card.id);
+    };
+
+    const handleCardDrop = (event: DragEvent<HTMLElement>, targetColId: string) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!draggedCard) return;
+
+        const { card, sourceColId } = draggedCard;
+        setDraggedCard(null);
+        if (sourceColId === targetColId) return;
+
+        const targetColumn = columns.find((col) => col.id === targetColId);
+        const movedCard: TripItineraryCard = {
+            ...card,
+            dayNumber: targetColumn?.dayNumber ?? card.dayNumber,
+        };
+
+        setColumns((prev) =>
+            normalizeDayColumns(
+                prev.map((col) => {
+                    if (col.id === sourceColId) {
+                        return { ...col, cards: col.cards.filter((c) => c.id !== card.id) };
+                    }
+                    if (col.id === targetColId) {
+                        return { ...col, cards: [...col.cards, movedCard] };
+                    }
+                    return col;
+                })
+            )
+        );
+        notify(`「${card.title}」を ${targetColumn?.title ?? targetColId} に移動しました`);
+    };
+
+    const handleColumnDrop = (event: DragEvent<HTMLElement>, targetIndex: number) => {
+        event.preventDefault();
+        if (draggedColumnIndex === null || draggedColumnIndex === targetIndex) {
+            setDraggedColumnIndex(null);
+            return;
+        }
+        const fromIndex = draggedColumnIndex;
+        setDraggedColumnIndex(null);
+
+        setColumns((prev) => {
+            const reordered = [...prev];
+            const [moved] = reordered.splice(fromIndex, 1);
+            reordered.splice(targetIndex, 0, moved);
+            return reordered.map((col, idx) => ({ ...col, sortOrder: idx }));
+        });
+        notify("カラム順序を更新しました");
+    };
+
+    const handleSave = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!editor) return;
+
+        const destination = draft.destination.trim();
+        const title = draft.title.trim() || destination;
+        if (!title) return;
+
+        const targetColumn = columns.find((c) => c.id === draft.col);
+        const parsedDay =
+            parseInt(draft.dayNumber, 10) > 0
+                ? parseInt(draft.dayNumber, 10)
+                : targetColumn?.dayNumber ?? 1;
+
+        const updatedCard: TripItineraryCard = {
+            id: editor.card.id,
+            dayNumber: parsedDay,
+            timeSlot: parseTimeSlotMinutes(draft.timeSlot),
+            itemType: draft.itemType,
+            borderColor: isValidHexColor(draft.borderColor)
+                ? draft.borderColor.trim()
+                : getDefaultColorForType(draft.itemType),
+            destination,
+            transport: draft.transport.trim(),
+            cost: Math.max(0, Number(draft.cost) || 0),
+            currency: draft.currency,
+            referenceUrl: draft.referenceUrl.trim(),
+            bookingRef: draft.bookingRef.trim(),
+            title,
+            desc: draft.desc.trim(),
+            assignees: draft.assignees
+                .split(",")
+                .map((a) => a.trim())
+                .filter(Boolean),
+            due: draft.due.trim(),
+        };
+
+        setColumns((prev) =>
+            normalizeDayColumns(
+                prev.map((col) => {
+                    const rest = col.cards.filter((c) => c.id !== updatedCard.id);
+                    return col.id === draft.col ? { ...col, cards: [...rest, updatedCard] } : { ...col, cards: rest };
+                })
+            )
+        );
+        notify(editor.isNew ? `「${title}」を作成しました` : `「${title}」を更新しました`);
+        setEditor(null);
+    };
+
+    const handleDelete = () => {
+        if (!editor || editor.isNew) return;
+        const targetId = editor.card.id;
+        const targetTitle = editor.card.title;
+        setColumns((prev) =>
+            prev.map((col) => ({
+                ...col,
+                cards: col.cards.filter((c) => c.id !== targetId),
+            }))
+        );
+        notify(`「${targetTitle}」を削除しました`);
+        setEditor(null);
+    };
+
+    useEffect(() => {
+        if (!editor) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setEditor(null);
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [editor]);
+
+    const availableDays = Array.from(
+        new Set(columns.map((col) => Number(col.dayNumber) || 1))
+    ).sort((a, b) => a - b);
+
+    return (
+        <section className="kanban-view">
+            <style>{`
         .kanban-view {
           --black: #000000;
           --white: #FFFFFF;
@@ -914,427 +914,426 @@ export default function TripKanbanBoard() {
         }
       `}</style>
 
-      <header className="kanban-header">
-        <h2>{boardTitle}</h2>
-        <div className="kanban-header-actions">
-          <select
-            aria-label="日数フィルター"
-            className="kanban-day-select"
-            value={selectedDayFilter}
-            onChange={(e) => setSelectedDayFilter(e.target.value)}
-          >
-            <option value="all">すべての日程</option>
-            {availableDays.map((day) => (
-              <option key={day} value={String(day)}>
-                {day}日目 ({computeDateForDay(baseDate, day)})
-              </option>
-            ))}
-          </select>
-
-          <button type="button" className="kanban-btn kanban-btn-blue" onClick={handleExportJson}>
-            JSON DL
-          </button>
-
-          <button
-            type="button"
-            className="kanban-btn kanban-btn-black"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            JSON UP
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            style={{ display: "none" }}
-            onChange={(e) => void handleImportJson(e)}
-          />
-
-          <button type="button" className="kanban-btn" onClick={handleAddDayColumn}>
-            + 日程追加
-          </button>
-          <button type="button" className="kanban-btn" onClick={handleResetSample}>
-            初期化
-          </button>
-          <button
-            type="button"
-            className="kanban-btn kanban-btn-green"
-            onClick={() => openCardEditor(null, columns[0]?.id ?? "day-1")}
-            disabled={columns.length === 0}
-          >
-            + 新規カード
-          </button>
-        </div>
-      </header>
-
-      <div className="kanban-base-date-bar" aria-label="基準日設定">
-        <div className="kanban-base-date-control">
-          <label htmlFor="trip-base-date" className="kanban-base-date-label">
-            基準日（1日目）:
-          </label>
-          <input
-            id="trip-base-date"
-            type="date"
-            className="kanban-date-input"
-            value={baseDate}
-            onChange={(e) => setBaseDate(e.target.value)}
-          />
-        </div>
-        <div className="kanban-base-date-preview">
-          {availableDays.map((d) => `${d}日目: ${computeDateForDay(baseDate, d)}`).join(" / ")}
-        </div>
-      </div>
-
-      <div className="kanban-board" aria-label="旅行日程カンバンボード">
-        {columns
-          .filter((col) =>
-            selectedDayFilter === "all"
-              ? true
-              : String(Number(col.dayNumber) || 1) === selectedDayFilter
-          )
-          .map((column, columnIndex) => {
-            const computedColDate = computeDateForDay(baseDate, column.dayNumber);
-            return (
-              <div
-                key={column.id}
-                className="kanban-column"
-                draggable
-                onDragStart={(event) => {
-                  setDraggedColumnIndex(columnIndex);
-                  event.dataTransfer.effectAllowed = "move";
-                }}
-                onDragEnd={() => setDraggedColumnIndex(null)}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  if (draggedCard) {
-                    handleCardDrop(event, column.id);
-                  } else {
-                    handleColumnDrop(event, columnIndex);
-                  }
-                }}
-              >
-                <div
-                  className="kanban-column-header"
-                  style={{ borderTop: `8px solid ${column.color}` }}
-                >
-                  <div className="kanban-column-heading-wrap">
-                    <span className="kanban-column-title">{column.title}</span>
-                    <span className="kanban-column-date">{computedColDate}</span>
-                  </div>
-                  <div className="kanban-column-actions">
-                    <span className="kanban-count" style={{ backgroundColor: column.color }}>
-                      {column.cards.length}
-                    </span>
-                    <button
-                      type="button"
-                      className="kanban-inline-add"
-                      aria-label={`${column.title}に日程を追加`}
-                      onClick={() => openCardEditor(null, column.id)}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  className="kanban-card-list"
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => {
-                    event.stopPropagation();
-                    if (draggedCard) {
-                      handleCardDrop(event, column.id);
-                    } else {
-                      handleColumnDrop(event, columnIndex);
-                    }
-                  }}
-                >
-                  {column.cards.map((card) => {
-                    const cardDay = card.dayNumber || column.dayNumber;
-                    const typeInfo = getTypeInfo(card.itemType);
-                    return (
-                      <button
-                        type="button"
-                        key={card.id}
-                        className="kanban-card"
-                        style={{ borderLeftColor: resolveCardBorderColor(card) }}
-                        draggable
-                        onDragStart={(event) => handleCardDragStart(event, card, column.id)}
-                        onDragEnd={() => setDraggedCard(null)}
-                        onClick={() => openCardEditor(card, column.id)}
-                      >
-                        <div className="kanban-card-top">
-                          <span>
-                            {cardDay}日目 ({computeDateForDay(baseDate, cardDay)})
-                          </span>
-                          <span>{formatTimeSlot(card.timeSlot) || "時間未定"}</span>
-                        </div>
-                        <h3 className="kanban-card-title">{card.title}</h3>
-                        {card.destination && (
-                          <p className="kanban-card-route">
-                            {typeInfo.label}: {card.destination}
-                            {card.itemType === "move" && card.transport ? `（${card.transport}）` : ""}
-                          </p>
-                        )}
-                        {card.desc && <p className="kanban-card-description">{card.desc}</p>}
-                        <span className="kanban-card-meta">
-                          <span className="kanban-meta-badge">{typeInfo.badge}</span>
-                          <span className="kanban-meta-badge">
-                            💴 {formatMoney(card.cost, card.currency)}
-                          </span>
-                          {card.referenceUrl && <span className="kanban-meta-badge">🔗 URL</span>}
-                          {card.bookingRef && (
-                            <span className="kanban-meta-badge">🎫 {card.bookingRef}</span>
-                          )}
-                          {card.assignees.length > 0 && (
-                            <span className="kanban-meta-badge">👤 {card.assignees.join(", ")}</span>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-      </div>
-
-      {editor && (
-        <div
-          className="kanban-modal-overlay"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setEditor(null);
-          }}
-        >
-          <section className="kanban-modal" role="dialog" aria-modal="true">
-            <form onSubmit={handleSave}>
-              <header className="kanban-modal-header">
-                <h3>{editor.isNew ? "新規カード作成" : "カード編集"}</h3>
-              </header>
-              <div className="kanban-modal-body">
-                <div className="kanban-form-grid">
-                  <div className="kanban-field">
-                    <label htmlFor="trip-day">何日目 *</label>
-                    <input
-                      id="trip-day"
-                      type="number"
-                      min={1}
-                      required
-                      value={draft.dayNumber}
-                      onChange={(e) => setDraft({ ...draft, dayNumber: e.target.value })}
-                    />
-                  </div>
-                  <div className="kanban-field">
-                    <label htmlFor="trip-time">時間</label>
-                    <input
-                      id="trip-time"
-                      type="time"
-                      step={60}
-                      value={draft.timeSlot}
-                      onChange={(e) => setDraft({ ...draft, timeSlot: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="kanban-form-grid">
-                  <div className="kanban-field">
-                    <label htmlFor="trip-type">区分</label>
+            <header className="kanban-header">
+                <h2>{boardTitle}</h2>
+                <div className="kanban-header-actions">
                     <select
-                      id="trip-type"
-                      value={draft.itemType}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (isItemType(val)) {
-                          setDraft({
-                            ...draft,
-                            itemType: val,
-                            borderColor: getDefaultColorForType(val),
-                          });
-                        }
-                      }}
+                        aria-label="日数フィルター"
+                        className="kanban-day-select"
+                        value={selectedDayFilter}
+                        onChange={(e) => setSelectedDayFilter(e.target.value)}
                     >
-                      {ITEM_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="kanban-field">
-                    <label htmlFor="trip-border-color">左端ボーダー色</label>
-                    <div className="kanban-color-row">
-                      <input
-                        id="trip-border-color"
-                        type="color"
-                        className="kanban-color-picker"
-                        value={draft.borderColor}
-                        onChange={(e) => setDraft({ ...draft, borderColor: e.target.value })}
-                      />
-                      <div className="kanban-color-presets">
-                        {BORDER_COLOR_PRESETS.map((preset) => (
-                          <button
-                            key={preset.color}
-                            type="button"
-                            className={`kanban-color-swatch ${
-                              draft.borderColor.toLowerCase() === preset.color.toLowerCase()
-                                ? "kanban-color-swatch-active"
-                                : ""
-                            }`}
-                            style={{ backgroundColor: preset.color }}
-                            title={preset.label}
-                            onClick={() => setDraft({ ...draft, borderColor: preset.color })}
-                          />
+                        <option value="all">すべての日程</option>
+                        {availableDays.map((day) => (
+                            <option key={day} value={String(day)}>
+                                {day}日目 ({computeDateForDay(baseDate, day)})
+                            </option>
                         ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="kanban-field">
-                  <label htmlFor="trip-destination">場所・ルート</label>
-                  <input
-                    id="trip-destination"
-                    value={draft.destination}
-                    onChange={(e) => setDraft({ ...draft, destination: e.target.value })}
-                  />
-                </div>
-
-                <div className="kanban-field">
-                  <label htmlFor="trip-transport">移動手段</label>
-                  <input
-                    id="trip-transport"
-                    value={draft.transport}
-                    onChange={(e) => setDraft({ ...draft, transport: e.target.value })}
-                  />
-                </div>
-
-                <div className="kanban-field">
-                  <label htmlFor="kanban-title">タイトル *</label>
-                  <input
-                    id="kanban-title"
-                    autoFocus
-                    required
-                    value={draft.title}
-                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                  />
-                </div>
-
-                <div className="kanban-form-grid">
-                  <div className="kanban-field">
-                    <label htmlFor="trip-cost">費用</label>
-                    <input
-                      id="trip-cost"
-                      type="number"
-                      min={0}
-                      step={1}
-                      value={draft.cost}
-                      onChange={(e) => setDraft({ ...draft, cost: e.target.value })}
-                    />
-                  </div>
-                  <div className="kanban-field">
-                    <label htmlFor="trip-currency">通貨</label>
-                    <select
-                      id="trip-currency"
-                      value={draft.currency}
-                      onChange={(e) =>
-                        setDraft({ ...draft, currency: e.target.value === "HKD" ? "HKD" : "JPY" })
-                      }
-                    >
-                      <option value="JPY">JPY (¥)</option>
-                      <option value="HKD">HKD (HK$)</option>
                     </select>
-                  </div>
-                </div>
 
-                <div className="kanban-field">
-                  <label htmlFor="trip-url">参考URL</label>
-                  <input
-                    id="trip-url"
-                    type="url"
-                    value={draft.referenceUrl}
-                    onChange={(e) => setDraft({ ...draft, referenceUrl: e.target.value })}
-                  />
-                </div>
-
-                <div className="kanban-form-grid">
-                  <div className="kanban-field">
-                    <label htmlFor="trip-booking">予約番号・備考</label>
-                    <input
-                      id="trip-booking"
-                      value={draft.bookingRef}
-                      onChange={(e) => setDraft({ ...draft, bookingRef: e.target.value })}
-                    />
-                  </div>
-                  <div className="kanban-field">
-                    <label htmlFor="kanban-assignees">同行者 (カンマ区切り)</label>
-                    <input
-                      id="kanban-assignees"
-                      value={draft.assignees}
-                      onChange={(e) => setDraft({ ...draft, assignees: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="kanban-field">
-                  <label htmlFor="kanban-description">メモ・詳細</label>
-                  <textarea
-                    id="kanban-description"
-                    rows={2}
-                    value={draft.desc}
-                    onChange={(e) => setDraft({ ...draft, desc: e.target.value })}
-                  />
-                </div>
-
-                <div className="kanban-field">
-                  <label htmlFor="kanban-column">日程カラム</label>
-                  <select
-                    id="kanban-column"
-                    value={draft.col}
-                    onChange={(e) => {
-                      const nextColId = e.target.value;
-                      const foundCol = columns.find((c) => c.id === nextColId);
-                      setDraft({
-                        ...draft,
-                        col: nextColId,
-                        dayNumber: foundCol ? String(foundCol.dayNumber) : draft.dayNumber,
-                      });
-                    }}
-                  >
-                    {columns.map((column) => (
-                      <option key={column.id} value={column.id}>
-                        {column.title} ({computeDateForDay(baseDate, column.dayNumber)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <footer className="kanban-modal-footer">
-                <div>
-                  {!editor.isNew && (
-                    <button type="button" className="kanban-btn kanban-btn-red" onClick={handleDelete}>
-                      削除
+                    <button type="button" className="kanban-btn kanban-btn-blue" onClick={handleExportJson}>
+                        JSON DL
                     </button>
-                  )}
-                </div>
-                <div className="kanban-modal-footer-actions">
-                  <button type="button" className="kanban-btn" onClick={() => setEditor(null)}>
-                    キャンセル
-                  </button>
-                  <button type="submit" className="kanban-btn kanban-btn-green">
-                    保存
-                  </button>
-                </div>
-              </footer>
-            </form>
-          </section>
-        </div>
-      )}
 
-      {toast && (
-        <div className="kanban-toast" role="status" aria-live="polite">
-          {toast}
-        </div>
-      )}
-    </section>
-  );
+                    <button
+                        type="button"
+                        className="kanban-btn kanban-btn-black"
+                        onClick={() => fileInputRef.current?.click()}
+                    >
+                        JSON UP
+                    </button>
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/json,.json"
+                        style={{ display: "none" }}
+                        onChange={(e) => void handleImportJson(e)}
+                    />
+
+                    <button type="button" className="kanban-btn" onClick={handleAddDayColumn}>
+                        + 日程追加
+                    </button>
+                    <button type="button" className="kanban-btn" onClick={handleResetSample}>
+                        初期化
+                    </button>
+                    <button
+                        type="button"
+                        className="kanban-btn kanban-btn-green"
+                        onClick={() => openCardEditor(null, columns[0]?.id ?? "day-1")}
+                        disabled={columns.length === 0}
+                    >
+                        + 新規カード
+                    </button>
+                </div>
+            </header>
+
+            <div className="kanban-base-date-bar" aria-label="基準日設定">
+                <div className="kanban-base-date-control">
+                    <label htmlFor="trip-base-date" className="kanban-base-date-label">
+                        基準日（1日目）:
+                    </label>
+                    <input
+                        id="trip-base-date"
+                        type="date"
+                        className="kanban-date-input"
+                        value={baseDate}
+                        onChange={(e) => setBaseDate(e.target.value)}
+                    />
+                </div>
+                <div className="kanban-base-date-preview">
+                    {availableDays.map((d) => `${d}日目: ${computeDateForDay(baseDate, d)}`).join(" / ")}
+                </div>
+            </div>
+
+            <div className="kanban-board" aria-label="旅行日程カンバンボード">
+                {columns
+                    .filter((col) =>
+                        selectedDayFilter === "all"
+                            ? true
+                            : String(Number(col.dayNumber) || 1) === selectedDayFilter
+                    )
+                    .map((column, columnIndex) => {
+                        const computedColDate = computeDateForDay(baseDate, column.dayNumber);
+                        return (
+                            <div
+                                key={column.id}
+                                className="kanban-column"
+                                draggable
+                                onDragStart={(event) => {
+                                    setDraggedColumnIndex(columnIndex);
+                                    event.dataTransfer.effectAllowed = "move";
+                                }}
+                                onDragEnd={() => setDraggedColumnIndex(null)}
+                                onDragOver={(event) => event.preventDefault()}
+                                onDrop={(event) => {
+                                    if (draggedCard) {
+                                        handleCardDrop(event, column.id);
+                                    } else {
+                                        handleColumnDrop(event, columnIndex);
+                                    }
+                                }}
+                            >
+                                <div
+                                    className="kanban-column-header"
+                                    style={{ borderTop: `8px solid ${column.color}` }}
+                                >
+                                    <div className="kanban-column-heading-wrap">
+                                        <span className="kanban-column-title">{column.title}</span>
+                                        <span className="kanban-column-date">{computedColDate}</span>
+                                    </div>
+                                    <div className="kanban-column-actions">
+                                        <span className="kanban-count" style={{ backgroundColor: column.color }}>
+                                            {column.cards.length}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="kanban-inline-add"
+                                            aria-label={`${column.title}に日程を追加`}
+                                            onClick={() => openCardEditor(null, column.id)}
+                                        >
+                                            +
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div
+                                    className="kanban-card-list"
+                                    onDragOver={(event) => event.preventDefault()}
+                                    onDrop={(event) => {
+                                        event.stopPropagation();
+                                        if (draggedCard) {
+                                            handleCardDrop(event, column.id);
+                                        } else {
+                                            handleColumnDrop(event, columnIndex);
+                                        }
+                                    }}
+                                >
+                                    {column.cards.map((card) => {
+                                        const cardDay = card.dayNumber || column.dayNumber;
+                                        const typeInfo = getTypeInfo(card.itemType);
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={card.id}
+                                                className="kanban-card"
+                                                style={{ borderLeftColor: resolveCardBorderColor(card) }}
+                                                draggable
+                                                onDragStart={(event) => handleCardDragStart(event, card, column.id)}
+                                                onDragEnd={() => setDraggedCard(null)}
+                                                onClick={() => openCardEditor(card, column.id)}
+                                            >
+                                                <div className="kanban-card-top">
+                                                    <span>
+                                                        {cardDay}日目 ({computeDateForDay(baseDate, cardDay)})
+                                                    </span>
+                                                    <span>{formatTimeSlot(card.timeSlot) || "時間未定"}</span>
+                                                </div>
+                                                <h3 className="kanban-card-title">{card.title}</h3>
+                                                {card.destination && (
+                                                    <p className="kanban-card-route">
+                                                        {typeInfo.label}: {card.destination}
+                                                        {card.itemType === "move" && card.transport ? `（${card.transport}）` : ""}
+                                                    </p>
+                                                )}
+                                                {card.desc && <p className="kanban-card-description">{card.desc}</p>}
+                                                <span className="kanban-card-meta">
+                                                    <span className="kanban-meta-badge">{typeInfo.badge}</span>
+                                                    <span className="kanban-meta-badge">
+                                                        💴 {formatMoney(card.cost, card.currency)}
+                                                    </span>
+                                                    {card.referenceUrl && <span className="kanban-meta-badge">🔗 URL</span>}
+                                                    {card.bookingRef && (
+                                                        <span className="kanban-meta-badge">🎫 {card.bookingRef}</span>
+                                                    )}
+                                                    {card.assignees.length > 0 && (
+                                                        <span className="kanban-meta-badge">👤 {card.assignees.join(", ")}</span>
+                                                    )}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        );
+                    })}
+            </div>
+
+            {editor && (
+                <div
+                    className="kanban-modal-overlay"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget) setEditor(null);
+                    }}
+                >
+                    <section className="kanban-modal" role="dialog" aria-modal="true">
+                        <form onSubmit={handleSave}>
+                            <header className="kanban-modal-header">
+                                <h3>{editor.isNew ? "新規カード作成" : "カード編集"}</h3>
+                            </header>
+                            <div className="kanban-modal-body">
+                                <div className="kanban-form-grid">
+                                    <div className="kanban-field">
+                                        <label htmlFor="trip-day">何日目 *</label>
+                                        <input
+                                            id="trip-day"
+                                            type="number"
+                                            min={1}
+                                            required
+                                            value={draft.dayNumber}
+                                            onChange={(e) => setDraft({ ...draft, dayNumber: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="kanban-field">
+                                        <label htmlFor="trip-time">時間</label>
+                                        <input
+                                            id="trip-time"
+                                            type="time"
+                                            step={60}
+                                            value={draft.timeSlot}
+                                            onChange={(e) => setDraft({ ...draft, timeSlot: e.target.value })}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="kanban-form-grid">
+                                    <div className="kanban-field">
+                                        <label htmlFor="trip-type">区分</label>
+                                        <select
+                                            id="trip-type"
+                                            value={draft.itemType}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                if (isItemType(val)) {
+                                                    setDraft({
+                                                        ...draft,
+                                                        itemType: val,
+                                                        borderColor: getDefaultColorForType(val),
+                                                    });
+                                                }
+                                            }}
+                                        >
+                                            {ITEM_TYPE_OPTIONS.map((opt) => (
+                                                <option key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div className="kanban-field">
+                                        <label htmlFor="trip-border-color">左端ボーダー色</label>
+                                        <div className="kanban-color-row">
+                                            <input
+                                                id="trip-border-color"
+                                                type="color"
+                                                className="kanban-color-picker"
+                                                value={draft.borderColor}
+                                                onChange={(e) => setDraft({ ...draft, borderColor: e.target.value })}
+                                            />
+                                            <div className="kanban-color-presets">
+                                                {BORDER_COLOR_PRESETS.map((preset) => (
+                                                    <button
+                                                        key={preset.color}
+                                                        type="button"
+                                                        className={`kanban-color-swatch ${draft.borderColor.toLowerCase() === preset.color.toLowerCase()
+                                                                ? "kanban-color-swatch-active"
+                                                                : ""
+                                                            }`}
+                                                        style={{ backgroundColor: preset.color }}
+                                                        title={preset.label}
+                                                        onClick={() => setDraft({ ...draft, borderColor: preset.color })}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="kanban-field">
+                                    <label htmlFor="trip-destination">場所・ルート</label>
+                                    <input
+                                        id="trip-destination"
+                                        value={draft.destination}
+                                        onChange={(e) => setDraft({ ...draft, destination: e.target.value })}
+                                    />
+                                </div>
+
+                                <div className="kanban-field">
+                                    <label htmlFor="trip-transport">移動手段</label>
+                                    <input
+                                        id="trip-transport"
+                                        value={draft.transport}
+                                        onChange={(e) => setDraft({ ...draft, transport: e.target.value })}
+                                    />
+                                </div>
+
+                                <div className="kanban-field">
+                                    <label htmlFor="kanban-title">タイトル *</label>
+                                    <input
+                                        id="kanban-title"
+                                        autoFocus
+                                        required
+                                        value={draft.title}
+                                        onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                                    />
+                                </div>
+
+                                <div className="kanban-form-grid">
+                                    <div className="kanban-field">
+                                        <label htmlFor="trip-cost">費用</label>
+                                        <input
+                                            id="trip-cost"
+                                            type="number"
+                                            min={0}
+                                            step={1}
+                                            value={draft.cost}
+                                            onChange={(e) => setDraft({ ...draft, cost: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="kanban-field">
+                                        <label htmlFor="trip-currency">通貨</label>
+                                        <select
+                                            id="trip-currency"
+                                            value={draft.currency}
+                                            onChange={(e) =>
+                                                setDraft({ ...draft, currency: e.target.value === "HKD" ? "HKD" : "JPY" })
+                                            }
+                                        >
+                                            <option value="JPY">JPY (¥)</option>
+                                            <option value="HKD">HKD (HK$)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="kanban-field">
+                                    <label htmlFor="trip-url">参考URL</label>
+                                    <input
+                                        id="trip-url"
+                                        type="url"
+                                        value={draft.referenceUrl}
+                                        onChange={(e) => setDraft({ ...draft, referenceUrl: e.target.value })}
+                                    />
+                                </div>
+
+                                <div className="kanban-form-grid">
+                                    <div className="kanban-field">
+                                        <label htmlFor="trip-booking">予約番号・備考</label>
+                                        <input
+                                            id="trip-booking"
+                                            value={draft.bookingRef}
+                                            onChange={(e) => setDraft({ ...draft, bookingRef: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="kanban-field">
+                                        <label htmlFor="kanban-assignees">同行者 (カンマ区切り)</label>
+                                        <input
+                                            id="kanban-assignees"
+                                            value={draft.assignees}
+                                            onChange={(e) => setDraft({ ...draft, assignees: e.target.value })}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="kanban-field">
+                                    <label htmlFor="kanban-description">メモ・詳細</label>
+                                    <textarea
+                                        id="kanban-description"
+                                        rows={2}
+                                        value={draft.desc}
+                                        onChange={(e) => setDraft({ ...draft, desc: e.target.value })}
+                                    />
+                                </div>
+
+                                <div className="kanban-field">
+                                    <label htmlFor="kanban-column">日程カラム</label>
+                                    <select
+                                        id="kanban-column"
+                                        value={draft.col}
+                                        onChange={(e) => {
+                                            const nextColId = e.target.value;
+                                            const foundCol = columns.find((c) => c.id === nextColId);
+                                            setDraft({
+                                                ...draft,
+                                                col: nextColId,
+                                                dayNumber: foundCol ? String(foundCol.dayNumber) : draft.dayNumber,
+                                            });
+                                        }}
+                                    >
+                                        {columns.map((column) => (
+                                            <option key={column.id} value={column.id}>
+                                                {column.title} ({computeDateForDay(baseDate, column.dayNumber)})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+                            <footer className="kanban-modal-footer">
+                                <div>
+                                    {!editor.isNew && (
+                                        <button type="button" className="kanban-btn kanban-btn-red" onClick={handleDelete}>
+                                            削除
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="kanban-modal-footer-actions">
+                                    <button type="button" className="kanban-btn" onClick={() => setEditor(null)}>
+                                        キャンセル
+                                    </button>
+                                    <button type="submit" className="kanban-btn kanban-btn-green">
+                                        保存
+                                    </button>
+                                </div>
+                            </footer>
+                        </form>
+                    </section>
+                </div>
+            )}
+
+            {toast && (
+                <div className="kanban-toast" role="status" aria-live="polite">
+                    {toast}
+                </div>
+            )}
+        </section>
+    );
 }
