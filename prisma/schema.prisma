@@ -1,0 +1,31 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Title {
+  id        String     @id @default(uuid()) @db.Uuid
+  title     String
+  date      DateTime
+  time      String
+  place     String
+  timetables Timetable[]
+
+  @@map("titles")
+}
+
+model Timetable {
+  id        String @id @default(uuid()) @db.Uuid
+  titleId   String @db.Uuid
+  time      Int
+  label     String
+  sortOrder Int
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@map("timetables")
+}
