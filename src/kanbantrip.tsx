@@ -647,6 +647,11 @@ export default function TripKanbanBoard() {
           --blue: #0000FF;
           --yellow: #FFD400;
           --green: #00A651;
+          --orange: #FF8000;
+          --pink: #FF1493;
+          --purple: #8000FF;
+          --cyan: #00FFFF;
+          --lime: #80FF00;
           min-height: 100vh;
           padding: 1.25rem;
           background: #FFFFFF;

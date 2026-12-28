@@ -77,7 +77,12 @@ function addMinutesToTime(time: string, minutes: number) {
   const startMinutes = Number(match[1]) * 60 + Number(match[2]);
   const total = startMinutes + minutes;
   const normalized = ((total % 1440) + 1440) % 1440;
-  return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
+  return `${Math.floor(normalized / 60)}:${String(normalized % 60).padStart(2, "0")}`;
+}
+
+function formatClock(time: string) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time);
+  return match ? `${Number(match[1])}:${match[2]}` : time;
 }
 
 function escapeCsv(value: string | number) {
@@ -105,7 +110,7 @@ export default function MeetingSchedule() {
   const [meetingTitleDraftOpen, setMeetingTitleDraftOpen] = useState(false);
   const [signboardDraftOpen, setSignboardDraftOpen] = useState(false);
   const [itemDraftOpen, setItemDraftOpen] = useState(false);
-  const [activeMeetingId, setActiveMeetingId] = useState(meetings[0]?.id ?? "");
+  const [activeMeetingId, setActiveMeetingId] = useState("");
   const [meetingDraft, setMeetingDraft] = useState({ title: meetingTitles[0]?.name ?? "", date: "", time: "09:00", place: "", totalMinutes: 100 });
   const [meetingTitleDraft, setMeetingTitleDraft] = useState("");
   const [signboardDraft, setSignboardDraft] = useState("");
@@ -126,6 +131,11 @@ export default function MeetingSchedule() {
   }, []);
   useEffect(() => localStorage.setItem(SIGNBOARDS_KEY, JSON.stringify(signboards)), [signboards]);
   useEffect(() => localStorage.setItem(TIMETABLE_KEY, JSON.stringify(items)), [items]);
+  useEffect(() => {
+    if (activeMeetingId && !meetings.some((meeting) => meeting.id === activeMeetingId)) {
+      setActiveMeetingId("");
+    }
+  }, [meetings, activeMeetingId]);
 
   const addMeeting = (event: FormEvent) => {
     event.preventDefault();
@@ -277,22 +287,48 @@ export default function MeetingSchedule() {
   return (
     <section className="kanban-view">
       <style>{`
-        .kanban-view { --black:#000; --white:#fff; --red:#f00; --blue:#00f; --yellow:#ffd400; --green:#00a651; min-height:100vh; padding:1.25rem; background:#fff; color:#000; font-family:"Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif; }
+            .kanban-view {
+            --black: #000;
+            --white: #fff;
+            --red: #f00;
+            --blue: #00f;
+            --yellow: #ffd400;
+            --green: #00a651;
+            --orange: #ff8000;
+            --pink: #ff1493;
+            --purple: #8000ff;
+            --cyan: #00ffff;
+            --lime: #80ff00;
+
+            min-height: 100vh;
+            padding: 1.25rem;
+            background: #fff;
+            color: #000;
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+        }      
         .kanban-view *,.kanban-view *::before,.kanban-view *::after { box-sizing:border-box; border-radius:0!important; }
         .kanban-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.9rem 1rem; margin-bottom:1rem; border:4px solid var(--black); background:var(--yellow); box-shadow:6px 6px 0 var(--black); flex-wrap:wrap; }
         .kanban-header h2 { margin:0; font-size:1.55rem; font-weight:900; }
         .kanban-header-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-        .meeting-elapsed { min-width:5.2rem; color:#111; font-size:.78rem; font-weight:900; white-space:nowrap; }
+        .meeting-selector { display:flex; align-items:center; gap:.45rem; font-weight:900; }
+        .meeting-selector select { min-height:2.5rem; max-width:18rem; padding:.45rem .7rem; border:3px solid var(--black); background:var(--white); color:var(--black); font:inherit; font-size:.86rem; font-weight:900; box-shadow:3px 3px 0 var(--black); }
+        .meeting-elapsed { min-width:5.2rem; color:#111; font-size:1.25rem; font-weight:900; white-space:nowrap; }
         .meeting-card-layout { display:grid; grid-template-columns:auto 1fr; gap:.65rem; align-items:start; }
         .meeting-card-layout { cursor:grab; }
         .meeting-card-layout:active { cursor:grabbing; }
         .meeting-card-layout.dragging { opacity:.45; }
         .meeting-card-content { min-width:0; }
-        .kanban-btn { min-height:2.5rem; padding:.45rem .9rem; border:3px solid var(--black); background:var(--white); color:var(--black); font:inherit; font-size:.86rem; font-weight:900; cursor:pointer; box-shadow:3px 3px 0 var(--black); }
+        .kanban-btn { min-height:2.5rem; padding:.45rem .9rem; border:3px solid var(--black); background:var(--blue); color:var(--white); font:inherit; font-size:.86rem; font-weight:900; cursor:pointer; box-shadow:3px 3px 0 var(--black); }
         .kanban-btn:hover { transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--black); }
         .kanban-btn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--black); }
         .kanban-btn-green { background:var(--green); color:var(--white); }
         .kanban-btn-blue { background:var(--blue); color:var(--white); }
+        .kanban-btn-red { background:var(--red); color:var(--white); }
+        .kanban-btn-orange { background:var(--orange); color:var(--white); }
+        .kanban-btn-pink { background:var(--pink); color:var(--white); }
+        .kanban-btn-purple { background:var(--purple); color:var(--white); }
+        .kanban-btn-cyan { background:var(--cyan); color:var(--black); }
+        .kanban-btn-lime { background:var(--lime); color:var(--black); }
         .kanban-board { display:flex; align-items:flex-start; gap:1.1rem; width:100%; padding-bottom:1rem; overflow-x:auto; }
         .kanban-column { display:flex; flex:1 0 19rem; flex-direction:column; max-width:24rem; min-width:19rem; border:4px solid var(--black); background:#fff; box-shadow:6px 6px 0 var(--black); }
         .kanban-column-header { display:grid; grid-template-columns:1fr auto; gap:.5rem; padding:.7rem .85rem; border-bottom:4px solid var(--black); background:#00f; color:#fff; }
@@ -301,10 +337,11 @@ export default function MeetingSchedule() {
         .kanban-column-time { grid-column:2; grid-row:1; font-size:.76rem; font-weight:900; }
         .kanban-column-date { grid-column:1 / 3; grid-row:2; font-size:.76rem; font-weight:700; }
         .kanban-count { min-width:1.7rem; padding:.15rem .4rem; border:2px solid var(--black); color:#fff; background:var(--blue); font-size:.75rem; font-weight:900; text-align:center; }
-        .kanban-inline-add { height:1.9rem; border:2px solid var(--black); background:var(--yellow); color:var(--black); font-size:.78rem; font-weight:900; cursor:pointer; padding:0 .55rem; }
+        .kanban-inline-add { height:1.9rem; border:2px solid var(--black); background:var(--blue); color:var(--white); font-size:.78rem; font-weight:900; cursor:pointer; padding:0 .55rem; }
         .kanban-card-list { display:flex; min-height:11rem; flex-direction:column; gap:.75rem; padding:.75rem; background:#f9f9f9; }
         .kanban-card { display:block; width:100%; padding:.8rem; border:3px solid var(--black); border-left:10px solid var(--green); background:#fff; color:#000; text-align:left; box-shadow:4px 4px 0 var(--black); }
-        .kanban-card-top { display:flex; justify-content:space-between; gap:.35rem; margin-bottom:.35rem; font-size:.74rem; font-weight:900; }
+        .kanban-card-top { display:flex; justify-content:space-between; gap:.35rem; margin-bottom:.35rem; font-size:1.25rem; font-weight:900; }
+        .kanban-card-top span { font-size:1.25rem; }
         .kanban-card-title { margin:0 0 .35rem; font-size:.96rem; font-weight:900; }
         .kanban-card-meta { display:flex; flex-wrap:wrap; gap:.3rem; }
         .kanban-meta-badge { padding:.15rem .4rem; border:2px solid var(--black); background:#fff; font-size:.7rem; font-weight:800; }
@@ -323,17 +360,28 @@ export default function MeetingSchedule() {
       `}</style>
 
       <header className="kanban-header">
-        <h2>会議進行表</h2>
+        <label className="meeting-selector">
+          <select
+            value={activeMeetingId}
+            onChange={(event) => setActiveMeetingId(event.target.value)}
+            disabled={meetings.length === 0}
+          >
+            <option value="" disabled>選択クリック</option>
+            {meetings.map((meeting) => (
+              <option value={meeting.id} key={meeting.id}>{meeting.title}{meeting.date ? ` ${meeting.date}` : ""}</option>
+            ))}
+          </select>
+        </label>
         <div className="kanban-header-actions">
-          <button className="kanban-btn kanban-btn-green" type="button" onClick={() => setMeetingDraftOpen(true)}>会議タイトルを追加</button>
-          <button className="kanban-btn" type="button" onClick={() => setMeetingTitleDraftOpen(true)}>会議名DB追加</button>
-          <button className="kanban-btn" type="button" onClick={() => setSignboardDraftOpen(true)}>看板を追加</button>
-          <button className="kanban-btn" type="button" onClick={downloadCsv}>CSV DL</button>
+          <button className="kanban-btn kanban-btn-cyan" type="button" onClick={() => setMeetingDraftOpen(true)}>会議タイトルを追加</button>
+          <button className="kanban-btn kanban-btn-pink" type="button" onClick={() => setMeetingTitleDraftOpen(true)}>会議名DB追加</button>
+          <button className="kanban-btn kanban-btn-lime" type="button" onClick={() => setSignboardDraftOpen(true)}>看板を追加</button>
+          <button className="kanban-btn kanban-btn-purple" type="button" onClick={downloadCsv}>CSV DL</button>
         </div>
       </header>
 
       <main className="kanban-board">
-        {meetings.map((meeting) => {
+        {meetings.filter((meeting) => meeting.id === activeMeetingId).map((meeting) => {
           const meetingItems = items
             .filter((item) => item.meetingId === meeting.id)
             .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -343,7 +391,7 @@ export default function MeetingSchedule() {
               <header className="kanban-column-header">
                 <div className="kanban-column-heading-wrap">
                   <span className="kanban-column-title">{meeting.title}</span>
-                  <span className="kanban-column-time">{meeting.time} / 合計{meeting.totalMinutes}分</span>
+                  <span className="kanban-column-time">{formatClock(meeting.time)} / 合計{meeting.totalMinutes}分</span>
                   <span className="kanban-column-date">{meeting.date} / {meeting.place} / 残り時間 {formatElapsed(total)}（予定合計）</span>
                 </div>
                 <div>
@@ -384,10 +432,7 @@ export default function MeetingSchedule() {
                           <span>{signboardLabel(item.signboardId)}</span>
                           <span>{item.time}分</span>
                         </div>
-                        <h3 className="kanban-card-title">{signboardLabel(item.signboardId)}</h3>
-                        <div className="kanban-card-meta">
-                          <span className="kanban-meta-badge">所要時間 {item.time}分</span>
-                        </div>
+                  
                       </article>
                     </div>
                   );
