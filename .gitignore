@@ -33,3 +33,4 @@ dist/
 .claude/
 .cursor/
 .devin/
+.env*
