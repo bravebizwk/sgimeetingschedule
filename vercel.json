@@ -1,6 +1,7 @@
+
 {
     "framework": "vite",
-    "installCommand": "npm install",
+    "installCommand": "npm install --legacy-peer-deps",
     "buildCommand": "npm run build",
     "devCommand": "node scripts/vercel-dev.mjs",
     "outputDirectory": "dist"
