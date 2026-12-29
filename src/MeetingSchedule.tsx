@@ -3,6 +3,7 @@ import "./MeetingSchedule.scss";
 
 type Meeting = {
   id: string;
+  dbTitleId?: string;
   title: string;
   date: string;
   time: string;
@@ -25,6 +26,11 @@ type TimetableItem = {
 };
 
 type MeetingTitle = {
+  id: string;
+  name: string;
+};
+
+type ContentTitle = {
   id: string;
   name: string;
 };
@@ -76,6 +82,17 @@ function loadArray<T>(key: string, fallback: T[]): T[] {
   }
 }
 
+async function readJsonResponse<T>(response: Response): Promise<T> {
+  const text = await response.text();
+  let payload: T;
+  try {
+    payload = JSON.parse(text) as T;
+  } catch {
+    throw new Error(`HTTP ${response.status}: ${text.slice(0, 120) || "空のレスポンス"}`);
+  }
+  return payload;
+}
+
 function addMinutesToTime(time: string, minutes: number) {
   const match = /^(\d{1,2}):(\d{2})$/.exec(time);
   if (!match) return time;
@@ -119,12 +136,13 @@ export default function MeetingSchedule() {
   const [meetingTitleDeleteId, setMeetingTitleDeleteId] = useState("");
   const [signboardDeleteId, setSignboardDeleteId] = useState("");
   const [meetingTitleDbRows, setMeetingTitleDbRows] = useState<MeetingTitle[]>([]);
-  const [signboardDbRows, setSignboardDbRows] = useState<Signboard[]>([]);
+  const [signboardDbRows, setSignboardDbRows] = useState<ContentTitle[]>([]);
   const [meetingTitleDbLoading, setMeetingTitleDbLoading] = useState(false);
   const [signboardDbLoading, setSignboardDbLoading] = useState(false);
   const [meetingTitleDbError, setMeetingTitleDbError] = useState("");
   const [signboardDbError, setSignboardDbError] = useState("");
   const [itemDraftOpen, setItemDraftOpen] = useState(false);
+  const [itemDbError, setItemDbError] = useState("");
   const [contentDraftOpen, setContentDraftOpen] = useState(false);
   const [contents, setContents] = useState<TimetableContent[]>(() => loadArray(CONTENTS_KEY, []));
   const [selectedTimetableId, setSelectedTimetableId] = useState("");
@@ -195,28 +213,60 @@ export default function MeetingSchedule() {
     setMeetingDraftOpen(false);
   };
 
-  const addMeetingTitle = (event: FormEvent) => {
+  const addMeetingTitle = async (event: FormEvent) => {
     event.preventDefault();
     if (!meetingTitleDraft.trim()) return;
-    const title = { id: crypto.randomUUID(), name: meetingTitleDraft.trim() };
-    setMeetingTitles((current) => [...current, title]);
-    setMeetingDraft((current) => ({ ...current, title: title.name }));
-    setMeetingTitleDraft("");
-    setMeetingTitleDraftOpen(false);
-    setMeetingTitleListOpen(false);
-    setMeetingTitleDeleteId("");
+    setMeetingTitleDbError("");
+    try {
+      const response = await fetch("/api/meeting-titles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: meetingTitleDraft.trim() }),
+      });
+      const payload = await readJsonResponse<{ success?: boolean; error?: string; data?: MeetingTitle }>(response);
+      if (!response.ok || payload.success !== true || !payload.data) {
+        throw new Error(payload.error ?? "会議名の保存に失敗しました");
+      }
+      const title = payload.data;
+      setMeetingTitles((current) => [...current, title]);
+      setMeetingDraft((current) => ({ ...current, title: title.name }));
+      setMeetingTitleDraft("");
+      setMeetingTitleDraftOpen(false);
+      setMeetingTitleListOpen(false);
+      setMeetingTitleDeleteId("");
+    } catch (error) {
+      setMeetingTitleDbError(error instanceof Error ? error.message : "会議名の保存に失敗しました");
+    }
   };
 
-  const addSignboard = (event: FormEvent) => {
+  const addSignboard = async (event: FormEvent) => {
     event.preventDefault();
     if (!signboardDraft.trim()) return;
-    const signboard = { id: crypto.randomUUID(), label: signboardDraft.trim(), color: randomSignboardColor() };
-    setSignboards((current) => [...current, signboard]);
-    setItemDraft((current) => ({ ...current, signboardId: signboard.id }));
-    setSignboardDraft("");
-    setSignboardDraftOpen(false);
-    setSignboardListOpen(false);
-    setSignboardDeleteId("");
+    setSignboardDbError("");
+    try {
+      const response = await fetch("/api/content-titles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: signboardDraft.trim() }),
+      });
+      const payload = await readJsonResponse<{ success?: boolean; error?: string; data?: ContentTitle }>(response);
+      if (!response.ok || payload.success !== true || !payload.data) {
+        throw new Error(payload.error ?? "看板・項目名の保存に失敗しました");
+      }
+      const signboard = {
+        id: payload.data.id,
+        label: payload.data.name,
+        color: randomSignboardColor(),
+      };
+      setSignboards((current) => [...current, signboard]);
+      setItemDraft((current) => ({ ...current, signboardId: signboard.id }));
+      setSignboardDraft("");
+      setSignboardDraftOpen(false);
+      setSignboardListOpen(false);
+      setSignboardDeleteId("");
+    } catch (error) {
+      setSignboardDbError(error instanceof Error ? error.message : "看板・項目名の保存に失敗しました");
+    }
   };
 
   const closeMeetingTitleDraft = () => {
@@ -236,7 +286,7 @@ export default function MeetingSchedule() {
     setMeetingTitleDbError("");
     try {
       const response = await fetch("/api/meeting-titles", { cache: "no-store" });
-      const payload = await response.json() as { success?: boolean; error?: string; data?: MeetingTitle[] };
+      const payload = await readJsonResponse<{ success?: boolean; error?: string; data?: MeetingTitle[] }>(response);
       if (!response.ok || payload.success !== true || !Array.isArray(payload.data)) {
         throw new Error(payload.error ?? "会議名一覧の取得に失敗しました");
       }
@@ -252,8 +302,8 @@ export default function MeetingSchedule() {
     setSignboardDbLoading(true);
     setSignboardDbError("");
     try {
-      const response = await fetch("/api/signboards", { cache: "no-store" });
-      const payload = await response.json() as { success?: boolean; error?: string; data?: Signboard[] };
+      const response = await fetch("/api/content-titles", { cache: "no-store" });
+      const payload = await readJsonResponse<{ success?: boolean; error?: string; data?: ContentTitle[] }>(response);
       if (!response.ok || payload.success !== true || !Array.isArray(payload.data)) {
         throw new Error(payload.error ?? "看板・項目名一覧の取得に失敗しました");
       }
@@ -270,7 +320,7 @@ export default function MeetingSchedule() {
     setMeetingTitleDbError("");
     try {
       const response = await fetch(`/api/meeting-titles?id=${encodeURIComponent(meetingTitleDeleteId)}`, { method: "DELETE" });
-      const payload = await response.json() as { success?: boolean; error?: string };
+      const payload = await readJsonResponse<{ success?: boolean; error?: string }>(response);
       if (!response.ok || payload.success !== true) {
         throw new Error(payload.error ?? "会議名の削除に失敗しました");
       }
@@ -285,8 +335,8 @@ export default function MeetingSchedule() {
     if (!signboardDeleteId) return;
     setSignboardDbError("");
     try {
-      const response = await fetch(`/api/signboards?id=${encodeURIComponent(signboardDeleteId)}`, { method: "DELETE" });
-      const payload = await response.json() as { success?: boolean; error?: string };
+      const response = await fetch(`/api/content-titles?id=${encodeURIComponent(signboardDeleteId)}`, { method: "DELETE" });
+      const payload = await readJsonResponse<{ success?: boolean; error?: string }>(response);
       if (!response.ok || payload.success !== true) {
         throw new Error(payload.error ?? "看板・項目名の削除に失敗しました");
       }
@@ -297,27 +347,65 @@ export default function MeetingSchedule() {
     }
   };
 
-  const addItem = (event: FormEvent) => {
+  const addItem = async (event: FormEvent) => {
     event.preventDefault();
     if (!activeMeetingId || !itemDraft.signboardId) return;
+    const meeting = meetings.find((entry) => entry.id === activeMeetingId);
+    const signboard = signboards.find((entry) => entry.id === itemDraft.signboardId);
+    if (!meeting || !signboard) return;
+    setItemDbError("");
     const meetingItems = items.filter((item) => item.meetingId === activeMeetingId);
-    setItems((current) => [
-      ...current,
-      {
-        id: crypto.randomUUID(),
-        meetingId: activeMeetingId,
-        signboardId: itemDraft.signboardId,
-        time: Math.max(0, itemDraft.time),
-        sortOrder: meetingItems.length,
-      },
-    ]);
-    setItemDraftOpen(false);
+    try {
+      const response = await fetch("/api/timetables", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          meeting: {
+            localId: meeting.id,
+            dbTitleId: meeting.dbTitleId,
+            title: meeting.title,
+            date: meeting.date,
+            time: meeting.time,
+            place: meeting.place,
+            totalMinutes: meeting.totalMinutes,
+          },
+          signboard: {
+            localId: signboard.id,
+            label: signboard.label,
+            color: signboard.color,
+          },
+          time: Math.max(0, itemDraft.time),
+          sortOrder: meetingItems.length,
+        }),
+      });
+      const payload = await readJsonResponse<{ success?: boolean; error?: string; data?: { titleId: string } }>(response);
+      if (!response.ok || payload.success !== true || !payload.data) {
+        throw new Error(payload.error ?? "項目の保存に失敗しました");
+      }
+      setMeetings((current) => current.map((entry) =>
+        entry.id === activeMeetingId ? { ...entry, dbTitleId: payload.data?.titleId } : entry,
+      ));
+      setItems((current) => [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          meetingId: activeMeetingId,
+          signboardId: itemDraft.signboardId,
+          time: Math.max(0, itemDraft.time),
+          sortOrder: meetingItems.length,
+        },
+      ]);
+      setItemDraftOpen(false);
+    } catch (error) {
+      setItemDbError(error instanceof Error ? error.message : "項目の保存に失敗しました");
+    }
   };
 
   const signboardLabel = (id: string) => signboards.find((signboard) => signboard.id === id)?.label ?? "未設定";
   const signboardColor = (id: string) => signboards.find((signboard) => signboard.id === id)?.color ?? signboardColors[0];
 
-  const openContentEditor = () => {
+  const openContentEditor = (meetingId: string) => {
+    setActiveMeetingId(meetingId);
     setShowAllContents(false);
     setSelectedTimetableId("");
     setContentDraft({ person: "", content: "", url: "", manuscript: "" });
@@ -540,6 +628,7 @@ export default function MeetingSchedule() {
                       type="button"
                       onClick={() => {
                         setActiveMeetingId(meeting.id);
+                        setItemDbError("");
                         setItemDraftOpen(true);
                       }}
                     >
@@ -548,7 +637,7 @@ export default function MeetingSchedule() {
                     <button
                       className="kanban-inline-add"
                       type="button"
-                      onClick={openContentEditor}
+                      onClick={() => openContentEditor(meeting.id)}
                     >
                       +内容追加
                     </button>
@@ -703,6 +792,7 @@ export default function MeetingSchedule() {
             <header className="kanban-modal-header"><h3>会合名追加</h3></header>
             <div className="kanban-modal-body">
               <div className="kanban-field"><label>会議名</label><input required value={meetingTitleDraft} onChange={(event) => setMeetingTitleDraft(event.target.value)} /></div>
+              {meetingTitleDbError && <p role="alert">{meetingTitleDbError}</p>}
               {meetingTitleListOpen && (
                 <div className="kanban-delete-list">
                   <label>保存済みの会議名</label>
@@ -747,6 +837,7 @@ export default function MeetingSchedule() {
             <header className="kanban-modal-header"><h3>内容追加</h3></header>
             <div className="kanban-modal-body">
               <div className="kanban-field"><label>看板・項目名</label><input required value={signboardDraft} onChange={(event) => setSignboardDraft(event.target.value)} /></div>
+              {!signboardListOpen && signboardDbError && <p role="alert">{signboardDbError}</p>}
               {signboardListOpen && (
                 <div className="kanban-delete-list">
                   <label>保存済みの看板・項目名</label>
@@ -758,7 +849,7 @@ export default function MeetingSchedule() {
                         checked={signboardDeleteId === signboard.id}
                         onChange={() => setSignboardDeleteId(signboard.id)}
                       />
-                      <span>{signboard.label}</span>
+                      <span>{signboard.name}</span>
                     </label>
                   )) : <p>保存済みの看板・項目名はありません。</p>}
                   {signboardDbError && <p role="alert">{signboardDbError}</p>}
@@ -797,6 +888,7 @@ export default function MeetingSchedule() {
                 </select>
               </div>
               <div className="kanban-field"><label>所要時間（分）</label><input type="number" min="0" step="1" value={itemDraft.time} onChange={(event) => setItemDraft({ ...itemDraft, time: Number(event.target.value) })} /></div>
+              {itemDbError && <p role="alert">{itemDbError}</p>}
             </div>
             <footer className="kanban-modal-footer">
               <button className="kanban-btn" type="button" onClick={() => setItemDraftOpen(false)}>キャンセル</button>
@@ -815,15 +907,20 @@ export default function MeetingSchedule() {
                 <label>項目を選択</label>
                 <div className="content-timetable-cards">
                   {activeMeetingItems.map((item) => (
-                    <button
+                    <label
                       className={`content-timetable-card ${selectedTimetableId === item.id ? "selected" : ""}`}
-                      type="button"
                       key={item.id}
-                      onClick={() => selectContentTimetable(item.id)}
                     >
+                      <input
+                        type="radio"
+                        name="content-timetable"
+                        value={item.id}
+                        checked={selectedTimetableId === item.id}
+                        onChange={() => selectContentTimetable(item.id)}
+                      />
                       <span>{signboardLabel(item.signboardId)}</span>
                       <span>{item.time}分</span>
-                    </button>
+                    </label>
                   ))}
                 </div>
               </div>
