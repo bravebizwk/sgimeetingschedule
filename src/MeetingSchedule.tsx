@@ -1,4 +1,5 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import "./MeetingSchedule.scss";
 
 type Meeting = {
   id: string;
@@ -28,10 +29,20 @@ type MeetingTitle = {
   name: string;
 };
 
+type TimetableContent = {
+  id: string;
+  timetableId: string;
+  person: string;
+  content: string;
+  url: string;
+  manuscript: string;
+};
+
 const MEETINGS_KEY = "meeting_schedule_meetings_v1";
 const SIGNBOARDS_KEY = "meeting_schedule_signboards_v1";
 const TIMETABLE_KEY = "meeting_schedule_timetable_v1";
 const MEETING_TITLES_KEY = "meeting_schedule_titles_v1";
+const CONTENTS_KEY = "meeting_schedule_contents_v1";
 
 const signboardColors = ["#00a651", "#ff0000", "#0000ff", "#ff00aa", "#ff8c00", "#008b8b"];
 
@@ -65,12 +76,6 @@ function loadArray<T>(key: string, fallback: T[]): T[] {
   }
 }
 
-function formatElapsed(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return `${String(hours).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
-}
-
 function addMinutesToTime(time: string, minutes: number) {
   const match = /^(\d{1,2}):(\d{2})$/.exec(time);
   if (!match) return time;
@@ -94,7 +99,7 @@ export default function MeetingSchedule() {
   const [meetings, setMeetings] = useState<Meeting[]>(() =>
     loadArray<Meeting>(MEETINGS_KEY, defaultMeetings).map((meeting) => ({
       ...meeting,
-      totalMinutes: meeting.totalMinutes ?? 0,
+      totalMinutes: meeting.totalMinutes ?? 100,
     })),
   );
   const [meetingTitles, setMeetingTitles] = useState<MeetingTitle[]>(() => loadArray(MEETING_TITLES_KEY, defaultMeetingTitles));
@@ -109,13 +114,30 @@ export default function MeetingSchedule() {
   const [meetingDraftOpen, setMeetingDraftOpen] = useState(false);
   const [meetingTitleDraftOpen, setMeetingTitleDraftOpen] = useState(false);
   const [signboardDraftOpen, setSignboardDraftOpen] = useState(false);
+  const [meetingTitleListOpen, setMeetingTitleListOpen] = useState(false);
+  const [signboardListOpen, setSignboardListOpen] = useState(false);
+  const [meetingTitleDeleteId, setMeetingTitleDeleteId] = useState("");
+  const [signboardDeleteId, setSignboardDeleteId] = useState("");
+  const [meetingTitleDbRows, setMeetingTitleDbRows] = useState<MeetingTitle[]>([]);
+  const [signboardDbRows, setSignboardDbRows] = useState<Signboard[]>([]);
+  const [meetingTitleDbLoading, setMeetingTitleDbLoading] = useState(false);
+  const [signboardDbLoading, setSignboardDbLoading] = useState(false);
+  const [meetingTitleDbError, setMeetingTitleDbError] = useState("");
+  const [signboardDbError, setSignboardDbError] = useState("");
   const [itemDraftOpen, setItemDraftOpen] = useState(false);
+  const [contentDraftOpen, setContentDraftOpen] = useState(false);
+  const [contents, setContents] = useState<TimetableContent[]>(() => loadArray(CONTENTS_KEY, []));
+  const [selectedTimetableId, setSelectedTimetableId] = useState("");
+  const [showAllContents, setShowAllContents] = useState(false);
+  const [contentDraft, setContentDraft] = useState({ person: "", content: "", url: "", manuscript: "" });
   const [activeMeetingId, setActiveMeetingId] = useState("");
   const [meetingDraft, setMeetingDraft] = useState({ title: meetingTitles[0]?.name ?? "", date: "", time: "09:00", place: "", totalMinutes: 100 });
   const [meetingTitleDraft, setMeetingTitleDraft] = useState("");
   const [signboardDraft, setSignboardDraft] = useState("");
   const [itemDraft, setItemDraft] = useState({ signboardId: signboards[0]?.id ?? "", time: 5 });
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
+  const kanbanHeaderRef = useRef<HTMLDivElement>(null);
+  const meetingWorkspaceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => localStorage.setItem(MEETINGS_KEY, JSON.stringify(meetings)), [meetings]);
   useEffect(() => localStorage.setItem(MEETING_TITLES_KEY, JSON.stringify(meetingTitles)), [meetingTitles]);
@@ -131,11 +153,30 @@ export default function MeetingSchedule() {
   }, []);
   useEffect(() => localStorage.setItem(SIGNBOARDS_KEY, JSON.stringify(signboards)), [signboards]);
   useEffect(() => localStorage.setItem(TIMETABLE_KEY, JSON.stringify(items)), [items]);
+  useEffect(() => localStorage.setItem(CONTENTS_KEY, JSON.stringify(contents)), [contents]);
   useEffect(() => {
     if (activeMeetingId && !meetings.some((meeting) => meeting.id === activeMeetingId)) {
       setActiveMeetingId("");
     }
   }, [meetings, activeMeetingId]);
+  useEffect(() => {
+    const header = kanbanHeaderRef.current;
+    const workspace = meetingWorkspaceRef.current;
+    if (!header || !workspace) return;
+
+    const updateHeaderHeight = () => {
+      workspace.style.setProperty("--kanban-header-height", `${header.offsetHeight}px`);
+    };
+    updateHeaderHeight();
+
+    const observer = new ResizeObserver(updateHeaderHeight);
+    observer.observe(header);
+    window.addEventListener("resize", updateHeaderHeight);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateHeaderHeight);
+    };
+  }, [activeMeetingId]);
 
   const addMeeting = (event: FormEvent) => {
     event.preventDefault();
@@ -162,6 +203,8 @@ export default function MeetingSchedule() {
     setMeetingDraft((current) => ({ ...current, title: title.name }));
     setMeetingTitleDraft("");
     setMeetingTitleDraftOpen(false);
+    setMeetingTitleListOpen(false);
+    setMeetingTitleDeleteId("");
   };
 
   const addSignboard = (event: FormEvent) => {
@@ -172,6 +215,86 @@ export default function MeetingSchedule() {
     setItemDraft((current) => ({ ...current, signboardId: signboard.id }));
     setSignboardDraft("");
     setSignboardDraftOpen(false);
+    setSignboardListOpen(false);
+    setSignboardDeleteId("");
+  };
+
+  const closeMeetingTitleDraft = () => {
+    setMeetingTitleDraftOpen(false);
+    setMeetingTitleListOpen(false);
+    setMeetingTitleDeleteId("");
+  };
+
+  const closeSignboardDraft = () => {
+    setSignboardDraftOpen(false);
+    setSignboardListOpen(false);
+    setSignboardDeleteId("");
+  };
+
+  const fetchMeetingTitlesFromDb = async () => {
+    setMeetingTitleDbLoading(true);
+    setMeetingTitleDbError("");
+    try {
+      const response = await fetch("/api/meeting-titles", { cache: "no-store" });
+      const payload = await response.json() as { success?: boolean; error?: string; data?: MeetingTitle[] };
+      if (!response.ok || payload.success !== true || !Array.isArray(payload.data)) {
+        throw new Error(payload.error ?? "会議名一覧の取得に失敗しました");
+      }
+      setMeetingTitleDbRows(payload.data);
+    } catch (error) {
+      setMeetingTitleDbError(error instanceof Error ? error.message : "会議名一覧の取得に失敗しました");
+    } finally {
+      setMeetingTitleDbLoading(false);
+    }
+  };
+
+  const fetchSignboardsFromDb = async () => {
+    setSignboardDbLoading(true);
+    setSignboardDbError("");
+    try {
+      const response = await fetch("/api/signboards", { cache: "no-store" });
+      const payload = await response.json() as { success?: boolean; error?: string; data?: Signboard[] };
+      if (!response.ok || payload.success !== true || !Array.isArray(payload.data)) {
+        throw new Error(payload.error ?? "看板・項目名一覧の取得に失敗しました");
+      }
+      setSignboardDbRows(payload.data);
+    } catch (error) {
+      setSignboardDbError(error instanceof Error ? error.message : "看板・項目名一覧の取得に失敗しました");
+    } finally {
+      setSignboardDbLoading(false);
+    }
+  };
+
+  const deleteMeetingTitle = async () => {
+    if (!meetingTitleDeleteId) return;
+    setMeetingTitleDbError("");
+    try {
+      const response = await fetch(`/api/meeting-titles?id=${encodeURIComponent(meetingTitleDeleteId)}`, { method: "DELETE" });
+      const payload = await response.json() as { success?: boolean; error?: string };
+      if (!response.ok || payload.success !== true) {
+        throw new Error(payload.error ?? "会議名の削除に失敗しました");
+      }
+      setMeetingTitleDbRows((current) => current.filter((title) => title.id !== meetingTitleDeleteId));
+      setMeetingTitleDeleteId("");
+    } catch (error) {
+      setMeetingTitleDbError(error instanceof Error ? error.message : "会議名の削除に失敗しました");
+    }
+  };
+
+  const deleteSignboard = async () => {
+    if (!signboardDeleteId) return;
+    setSignboardDbError("");
+    try {
+      const response = await fetch(`/api/signboards?id=${encodeURIComponent(signboardDeleteId)}`, { method: "DELETE" });
+      const payload = await response.json() as { success?: boolean; error?: string };
+      if (!response.ok || payload.success !== true) {
+        throw new Error(payload.error ?? "看板・項目名の削除に失敗しました");
+      }
+      setSignboardDbRows((current) => current.filter((signboard) => signboard.id !== signboardDeleteId));
+      setSignboardDeleteId("");
+    } catch (error) {
+      setSignboardDbError(error instanceof Error ? error.message : "看板・項目名の削除に失敗しました");
+    }
   };
 
   const addItem = (event: FormEvent) => {
@@ -193,6 +316,47 @@ export default function MeetingSchedule() {
 
   const signboardLabel = (id: string) => signboards.find((signboard) => signboard.id === id)?.label ?? "未設定";
   const signboardColor = (id: string) => signboards.find((signboard) => signboard.id === id)?.color ?? signboardColors[0];
+
+  const openContentEditor = () => {
+    setShowAllContents(false);
+    setSelectedTimetableId("");
+    setContentDraft({ person: "", content: "", url: "", manuscript: "" });
+    setContentDraftOpen(true);
+  };
+
+  const saveContent = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedTimetableId) return;
+    setContents((current) => {
+      const existing = current.find((entry) => entry.timetableId === selectedTimetableId);
+      if (existing) {
+        return current.map((entry) =>
+          entry.timetableId === selectedTimetableId ? { ...entry, ...contentDraft } : entry,
+        );
+      }
+      return [
+        ...current,
+        { id: crypto.randomUUID(), timetableId: selectedTimetableId, ...contentDraft },
+      ];
+    });
+    setContentDraftOpen(false);
+  };
+
+  const selectedContent = contents.find((entry) => entry.timetableId === selectedTimetableId);
+  const activeMeetingItems = items
+    .filter((item) => item.meetingId === activeMeetingId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const selectContentTimetable = (timetableId: string) => {
+    setSelectedTimetableId(timetableId);
+    const existing = contents.find((entry) => entry.timetableId === timetableId);
+    setContentDraft({
+      person: existing?.person ?? "",
+      content: existing?.content ?? "",
+      url: existing?.url ?? "",
+      manuscript: existing?.manuscript ?? "",
+    });
+  };
 
   const moveItem = (itemId: string, targetMeetingId: string, targetItemId?: string) => {
     setItems((current) => {
@@ -286,79 +450,6 @@ export default function MeetingSchedule() {
 
   return (
     <section className="kanban-view">
-      <style>{`
-            .kanban-view {
-            --black: #000;
-            --white: #fff;
-            --red: #f00;
-            --blue: #00f;
-            --yellow: #ffd400;
-            --green: #00a651;
-            --orange: #ff8000;
-            --pink: #ff1493;
-            --purple: #8000ff;
-            --cyan: #00ffff;
-            --lime: #80ff00;
-
-            min-height: 100vh;
-            padding: 1.25rem;
-            background: #fff;
-            color: #000;
-            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-        }      
-        .kanban-view *,.kanban-view *::before,.kanban-view *::after { box-sizing:border-box; border-radius:0!important; }
-        .kanban-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.9rem 1rem; margin-bottom:1rem; border:4px solid var(--black); background:var(--yellow); box-shadow:6px 6px 0 var(--black); flex-wrap:wrap; }
-        .kanban-header h2 { margin:0; font-size:1.55rem; font-weight:900; }
-        .kanban-header-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-        .meeting-selector { display:flex; align-items:center; gap:.45rem; font-weight:900; }
-        .meeting-selector select { min-height:2.5rem; max-width:18rem; padding:.45rem .7rem; border:3px solid var(--black); background:var(--white); color:var(--black); font:inherit; font-size:.86rem; font-weight:900; box-shadow:3px 3px 0 var(--black); }
-        .meeting-elapsed { min-width:5.2rem; color:#111; font-size:1.25rem; font-weight:900; white-space:nowrap; }
-        .meeting-card-layout { display:grid; grid-template-columns:auto 1fr; gap:.65rem; align-items:start; }
-        .meeting-card-layout { cursor:grab; }
-        .meeting-card-layout:active { cursor:grabbing; }
-        .meeting-card-layout.dragging { opacity:.45; }
-        .meeting-card-content { min-width:0; }
-        .kanban-btn { min-height:2.5rem; padding:.45rem .9rem; border:3px solid var(--black); background:var(--blue); color:var(--white); font:inherit; font-size:.86rem; font-weight:900; cursor:pointer; box-shadow:3px 3px 0 var(--black); }
-        .kanban-btn:hover { transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--black); }
-        .kanban-btn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--black); }
-        .kanban-btn-green { background:var(--green); color:var(--white); }
-        .kanban-btn-blue { background:var(--blue); color:var(--white); }
-        .kanban-btn-red { background:var(--red); color:var(--white); }
-        .kanban-btn-orange { background:var(--orange); color:var(--white); }
-        .kanban-btn-pink { background:var(--pink); color:var(--white); }
-        .kanban-btn-purple { background:var(--purple); color:var(--white); }
-        .kanban-btn-cyan { background:var(--cyan); color:var(--black); }
-        .kanban-btn-lime { background:var(--lime); color:var(--black); }
-        .kanban-board { display:flex; align-items:flex-start; gap:1.1rem; width:100%; padding-bottom:1rem; overflow-x:auto; }
-        .kanban-column { display:flex; flex:1 0 19rem; flex-direction:column; max-width:24rem; min-width:19rem; border:4px solid var(--black); background:#fff; box-shadow:6px 6px 0 var(--black); }
-        .kanban-column-header { display:grid; grid-template-columns:1fr auto; gap:.5rem; padding:.7rem .85rem; border-bottom:4px solid var(--black); background:#00f; color:#fff; }
-        .kanban-column-heading-wrap { display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto; gap:.15rem .5rem; align-items:center; }
-        .kanban-column-title { font-size:1rem; font-weight:900; grid-column:1; grid-row:1; }
-        .kanban-column-time { grid-column:2; grid-row:1; font-size:.76rem; font-weight:900; }
-        .kanban-column-date { grid-column:1 / 3; grid-row:2; font-size:.76rem; font-weight:700; }
-        .kanban-count { min-width:1.7rem; padding:.15rem .4rem; border:2px solid var(--black); color:#fff; background:var(--blue); font-size:.75rem; font-weight:900; text-align:center; }
-        .kanban-inline-add { height:1.9rem; border:2px solid var(--black); background:var(--blue); color:var(--white); font-size:.78rem; font-weight:900; cursor:pointer; padding:0 .55rem; }
-        .kanban-card-list { display:flex; min-height:11rem; flex-direction:column; gap:.75rem; padding:.75rem; background:#f9f9f9; }
-        .kanban-card { display:block; width:100%; padding:.8rem; border:3px solid var(--black); border-left:10px solid var(--green); background:#fff; color:#000; text-align:left; box-shadow:4px 4px 0 var(--black); }
-        .kanban-card-top { display:flex; justify-content:space-between; gap:.35rem; margin-bottom:.35rem; font-size:1.25rem; font-weight:900; }
-        .kanban-card-top span { font-size:1.25rem; }
-        .kanban-card-title { margin:0 0 .35rem; font-size:.96rem; font-weight:900; }
-        .kanban-card-meta { display:flex; flex-wrap:wrap; gap:.3rem; }
-        .kanban-meta-badge { padding:.15rem .4rem; border:2px solid var(--black); background:#fff; font-size:.7rem; font-weight:800; }
-        .kanban-modal-overlay { position:fixed; z-index:100; inset:0; display:flex; align-items:center; justify-content:center; padding:1rem; background:rgba(0,0,0,.65); }
-        .kanban-modal { width:min(38rem,100%); max-height:92vh; overflow-y:auto; border:4px solid var(--black); background:#fff; box-shadow:10px 10px 0 var(--black); }
-        .kanban-modal-header,.kanban-modal-footer { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.9rem 1.1rem; background:var(--yellow); }
-        .kanban-modal-header { border-bottom:4px solid var(--black); }
-        .kanban-modal-header h3 { margin:0; font-size:1.05rem; font-weight:900; }
-        .kanban-modal-footer { border-top:4px solid var(--black); background:#f4f4f4; }
-        .kanban-modal-body { display:grid; gap:.8rem; padding:1.1rem; }
-        .kanban-field { display:grid; gap:.3rem; }
-        .kanban-field label { font-size:.8rem; font-weight:900; }
-        .kanban-field input,.kanban-field select { width:100%; min-height:2.35rem; padding:.45rem .6rem; border:3px solid var(--black); background:#fff; color:#000; font:inherit; font-size:.88rem; font-weight:600; }
-        .kanban-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
-        @media(max-width:520px){ .kanban-header{align-items:flex-start;flex-direction:column}.kanban-column{flex-basis:min(88vw,22rem)}.kanban-form-grid{grid-template-columns:1fr} }
-      `}</style>
-
       <header className="kanban-header">
         <label className="meeting-selector">
           <select
@@ -373,13 +464,14 @@ export default function MeetingSchedule() {
           </select>
         </label>
         <div className="kanban-header-actions">
-          <button className="kanban-btn kanban-btn-cyan" type="button" onClick={() => setMeetingDraftOpen(true)}>会議タイトルを追加</button>
-          <button className="kanban-btn kanban-btn-pink" type="button" onClick={() => setMeetingTitleDraftOpen(true)}>会議名DB追加</button>
-          <button className="kanban-btn kanban-btn-lime" type="button" onClick={() => setSignboardDraftOpen(true)}>看板を追加</button>
+          <button className="kanban-btn kanban-btn-cyan" type="button" onClick={() => setMeetingDraftOpen(true)}>会合追加</button>
+          <button className="kanban-btn kanban-btn-pink" type="button" onClick={() => setMeetingTitleDraftOpen(true)}>会合名追加</button>
+          <button className="kanban-btn kanban-btn-lime" type="button" onClick={() => setSignboardDraftOpen(true)}>内容追加</button>
           <button className="kanban-btn kanban-btn-purple" type="button" onClick={downloadCsv}>CSV DL</button>
         </div>
       </header>
 
+      <div className="meeting-workspace" ref={meetingWorkspaceRef}>
       <main className="kanban-board">
         {meetings.filter((meeting) => meeting.id === activeMeetingId).map((meeting) => {
           const meetingItems = items
@@ -388,24 +480,81 @@ export default function MeetingSchedule() {
           const total = meetingItems.reduce((sum, item) => sum + item.time, 0);
           return (
             <section className="kanban-column" key={meeting.id}>
-              <header className="kanban-column-header">
-                <div className="kanban-column-heading-wrap">
-                  <span className="kanban-column-title">{meeting.title}</span>
-                  <span className="kanban-column-time">{formatClock(meeting.time)} / 合計{meeting.totalMinutes}分</span>
-                  <span className="kanban-column-date">{meeting.date} / {meeting.place} / 残り時間 {formatElapsed(total)}（予定合計）</span>
+              <header className="kanban-column-header" ref={kanbanHeaderRef}>
+
+                {/* 左カラム：会議情報 */}
+                <div
+                  className="kanban-header-left"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setShowAllContents((current) => {
+                      const next = !current;
+                      if (!next) setSelectedTimetableId("");
+                      if (next) setSelectedTimetableId("");
+                      return next;
+                    });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setShowAllContents((current) => {
+                        const next = !current;
+                        setSelectedTimetableId("");
+                        return next;
+                      });
+                    }
+                  }}
+                >
+                  <span className="kanban-column-title">
+                    {meeting.title}
+                  </span>
+
+                  <span className="kanban-column-time">
+                    {meeting.date} 
+                  </span>
+                  <span className="kanban-column-time">
+                    {formatClock(meeting.time)}
+                  </span>
+                  <span className="kanban-column-date">
+                    {meeting.place}
+                  </span>
                 </div>
-                <div>
-                  <button
-                    className="kanban-inline-add"
-                    type="button"
-                    onClick={() => {
-                      setActiveMeetingId(meeting.id);
-                      setItemDraftOpen(true);
-                    }}
-                  >
-                    + 項目を追加
-                  </button>
+
+                <div className="kanban-header-right-stack">
+                  {/* 右上カラム：時間情報 */}
+                  <div className="kanban-header-center">
+                    <span className="kanban-column-total">
+                      合計{meeting.totalMinutes}分
+                    </span>
+
+                    <span className="kanban-column-remaining">
+                      あと {Math.max(meeting.totalMinutes - total, 0)}分
+                    </span>
+                  </div>
+
+                  {/* 右下カラム：追加ボタン */}
+                  <div className="kanban-header-right">
+                    <button
+                      className="kanban-inline-add1"
+                      type="button"
+                      onClick={() => {
+                        setActiveMeetingId(meeting.id);
+                        setItemDraftOpen(true);
+                      }}
+                    >
+                      +項目追加
+                    </button>
+                    <button
+                      className="kanban-inline-add"
+                      type="button"
+                      onClick={openContentEditor}
+                    >
+                      +内容追加
+                    </button>
+                  </div>
                 </div>
+
               </header>
               <div
                 className="kanban-card-list"
@@ -428,8 +577,24 @@ export default function MeetingSchedule() {
                     >
                       <span className="meeting-elapsed">{addMinutesToTime(meeting.time, elapsed)}</span>
                       <article className="kanban-card" style={{ borderLeftColor: signboardColor(item.signboardId) }}>
-                        <div className="kanban-card-top">
+                        <div
+                          className="kanban-card-left"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setShowAllContents(false);
+                            setSelectedTimetableId(item.id);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              setShowAllContents(false);
+                              setSelectedTimetableId(item.id);
+                            }
+                          }}
+                        >
                           <span>{signboardLabel(item.signboardId)}</span>
+                        </div>
+                        <div className="kanban-card-right">
                           <span>{item.time}分</span>
                         </div>
                   
@@ -442,11 +607,60 @@ export default function MeetingSchedule() {
           );
         })}
       </main>
+        {(showAllContents || selectedTimetableId) && (
+          <aside className="meeting-content-panel">
+            {showAllContents ? (
+              <div className="meeting-content-all">
+                {activeMeetingItems.map((item) => {
+                  const content = contents.find((entry) => entry.timetableId === item.id);
+                  return (
+                    <section className="meeting-content-entry" key={item.id}>
+                      {/* 左カラム (20%): 一番上から開始 */}
+                      <div className="entry-col-left">
+                        <h4>{signboardLabel(item.signboardId)}</h4>
+                      </div>
+
+                      {/* 中カラム: 少し下から開始 */}
+                      <dl className="entry-col-center">
+                        <dt>内容</dt>
+                        <dd>{content?.content || ""}</dd>
+                        <dt>原稿</dt>
+                        <dd>{content?.manuscript || ""}</dd>
+                        <dt>URL</dt><dd>{content?.url ? <a href={content.url} target="_blank" rel="noreferrer">{content.url}</a> : ""}</dd>
+                      </dl>
+
+                      {/* 右カラム: 少し下から開始 */}
+                      <dl className="entry-col-right">
+                        <dt>TIME</dt>
+                        <dd>{item.time || ""}</dd>
+                        <dt>担当者</dt>
+                        <dd>{content?.person || ""}</dd>
+                      </dl>
+                    </section>
+                  );
+                })}
+              </div>
+            ) : selectedContent ? (
+              <div className="meeting-content-single">
+                <h3>{signboardLabel(activeMeetingItems.find((item) => item.id === selectedTimetableId)?.signboardId ?? "")}</h3>
+                <dl>
+                  <dt>担当者</dt><dd>{selectedContent.person || ""}</dd>
+                  <dt>内容</dt><dd>{selectedContent.content || ""}</dd>
+                  <dt>原稿</dt><dd>{selectedContent.manuscript || ""}</dd>
+                  <dt>URL</dt><dd>{selectedContent.url ? <a href={selectedContent.url} target="_blank" rel="noreferrer">{selectedContent.url}</a> : ""}</dd>
+                </dl>
+              </div>
+            ) : (
+              <p>項目内容はまだありません。</p>
+            )}
+          </aside>
+        )}
+      </div>
 
       {meetingDraftOpen && (
         <div className="kanban-modal-overlay" role="presentation" onMouseDown={() => setMeetingDraftOpen(false)}>
           <form className="kanban-modal" onSubmit={addMeeting} onMouseDown={(event) => event.stopPropagation()}>
-            <header className="kanban-modal-header"><h3>会議タイトルを追加</h3></header>
+            <header className="kanban-modal-header"><h3>会合追加</h3></header>
             <div className="kanban-modal-body">
               <div className="kanban-field">
                 <label>会議タイトル</label>
@@ -462,8 +676,18 @@ export default function MeetingSchedule() {
                 <div className="kanban-field"><label>開催日</label><input type="date" value={meetingDraft.date} onChange={(event) => setMeetingDraft({ ...meetingDraft, date: event.target.value })} /></div>
                 <div className="kanban-field"><label>開始時刻</label><input type="time" value={meetingDraft.time} onChange={(event) => setMeetingDraft({ ...meetingDraft, time: event.target.value })} /></div>
               </div>
-              <div className="kanban-field"><label>会議合計時間（分）</label><input type="number" min="0" step="1" value={meetingDraft.totalMinutes} onChange={(event) => setMeetingDraft({ ...meetingDraft, totalMinutes: Number(event.target.value) })} /></div>
               <div className="kanban-field"><label>開催場所</label><input value={meetingDraft.place} onChange={(event) => setMeetingDraft({ ...meetingDraft, place: event.target.value })} /></div>
+              <div className="kanban-field">
+                <label>全体時間（分）</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={meetingDraft.totalMinutes}
+                  onChange={(event) => setMeetingDraft({ ...meetingDraft, totalMinutes: Number(event.target.value) })}
+                />
+              </div>
             </div>
             <footer className="kanban-modal-footer">
               <button className="kanban-btn" type="button" onClick={() => setMeetingDraftOpen(false)}>キャンセル</button>
@@ -474,30 +698,88 @@ export default function MeetingSchedule() {
       )}
 
       {meetingTitleDraftOpen && (
-        <div className="kanban-modal-overlay" role="presentation" onMouseDown={() => setMeetingTitleDraftOpen(false)}>
+        <div className="kanban-modal-overlay" role="presentation" onMouseDown={closeMeetingTitleDraft}>
           <form className="kanban-modal" onSubmit={addMeetingTitle} onMouseDown={(event) => event.stopPropagation()}>
-            <header className="kanban-modal-header"><h3>会議名DB追加</h3></header>
+            <header className="kanban-modal-header"><h3>会合名追加</h3></header>
             <div className="kanban-modal-body">
               <div className="kanban-field"><label>会議名</label><input required value={meetingTitleDraft} onChange={(event) => setMeetingTitleDraft(event.target.value)} /></div>
+              {meetingTitleListOpen && (
+                <div className="kanban-delete-list">
+                  <label>保存済みの会議名</label>
+                  {meetingTitleDbLoading ? <p>一覧を取得しています...</p> : meetingTitleDbRows.length > 0 ? meetingTitleDbRows.map((title) => (
+                    <label className={`kanban-delete-row ${meetingTitleDeleteId === title.id ? "selected" : ""}`} key={title.id}>
+                      <input
+                        type="radio"
+                        name="meeting-title-delete"
+                        checked={meetingTitleDeleteId === title.id}
+                        onChange={() => setMeetingTitleDeleteId(title.id)}
+                      />
+                      <span>{title.name}</span>
+                    </label>
+                  )) : <p>保存済みの会議名はありません。</p>}
+                  {meetingTitleDbError && <p role="alert">{meetingTitleDbError}</p>}
+                  <button className="kanban-btn kanban-btn-red" type="button" disabled={!meetingTitleDeleteId || meetingTitleDbLoading} onClick={() => void deleteMeetingTitle()}>選択項目を削除</button>
+                </div>
+              )}
             </div>
             <footer className="kanban-modal-footer">
-              <button className="kanban-btn" type="button" onClick={() => setMeetingTitleDraftOpen(false)}>キャンセル</button>
-              <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              <button className="kanban-btn" type="button" onClick={closeMeetingTitleDraft}>キャンセル</button>
+              <div className="kanban-modal-actions">
+                <button className="kanban-btn" type="button" onClick={() => {
+                  if (meetingTitleListOpen) {
+                    setMeetingTitleListOpen(false);
+                  } else {
+                    setMeetingTitleDeleteId("");
+                    setMeetingTitleListOpen(true);
+                    void fetchMeetingTitlesFromDb();
+                  }
+                }}>編集</button>
+                <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              </div>
             </footer>
           </form>
         </div>
       )}
 
       {signboardDraftOpen && (
-        <div className="kanban-modal-overlay" role="presentation" onMouseDown={() => setSignboardDraftOpen(false)}>
+        <div className="kanban-modal-overlay" role="presentation" onMouseDown={closeSignboardDraft}>
           <form className="kanban-modal" onSubmit={addSignboard} onMouseDown={(event) => event.stopPropagation()}>
-            <header className="kanban-modal-header"><h3>看板を追加</h3></header>
+            <header className="kanban-modal-header"><h3>内容追加</h3></header>
             <div className="kanban-modal-body">
               <div className="kanban-field"><label>看板・項目名</label><input required value={signboardDraft} onChange={(event) => setSignboardDraft(event.target.value)} /></div>
+              {signboardListOpen && (
+                <div className="kanban-delete-list">
+                  <label>保存済みの看板・項目名</label>
+                  {signboardDbLoading ? <p>一覧を取得しています...</p> : signboardDbRows.length > 0 ? signboardDbRows.map((signboard) => (
+                    <label className={`kanban-delete-row ${signboardDeleteId === signboard.id ? "selected" : ""}`} key={signboard.id}>
+                      <input
+                        type="radio"
+                        name="signboard-delete"
+                        checked={signboardDeleteId === signboard.id}
+                        onChange={() => setSignboardDeleteId(signboard.id)}
+                      />
+                      <span>{signboard.label}</span>
+                    </label>
+                  )) : <p>保存済みの看板・項目名はありません。</p>}
+                  {signboardDbError && <p role="alert">{signboardDbError}</p>}
+                  <button className="kanban-btn kanban-btn-red" type="button" disabled={!signboardDeleteId || signboardDbLoading} onClick={() => void deleteSignboard()}>選択項目を削除</button>
+                </div>
+              )}
             </div>
             <footer className="kanban-modal-footer">
-              <button className="kanban-btn" type="button" onClick={() => setSignboardDraftOpen(false)}>キャンセル</button>
-              <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              <button className="kanban-btn" type="button" onClick={closeSignboardDraft}>キャンセル</button>
+              <div className="kanban-modal-actions">
+                <button className="kanban-btn" type="button" onClick={() => {
+                  if (signboardListOpen) {
+                    setSignboardListOpen(false);
+                  } else {
+                    setSignboardDeleteId("");
+                    setSignboardListOpen(true);
+                    void fetchSignboardsFromDb();
+                  }
+                }}>編集</button>
+                <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              </div>
             </footer>
           </form>
         </div>
@@ -519,6 +801,41 @@ export default function MeetingSchedule() {
             <footer className="kanban-modal-footer">
               <button className="kanban-btn" type="button" onClick={() => setItemDraftOpen(false)}>キャンセル</button>
               <button className="kanban-btn kanban-btn-green" type="submit">追加</button>
+            </footer>
+          </form>
+        </div>
+      )}
+
+      {contentDraftOpen && (
+        <div className="kanban-modal-overlay" role="presentation" onMouseDown={() => setContentDraftOpen(false)}>
+          <form className="kanban-modal" onSubmit={saveContent} onMouseDown={(event) => event.stopPropagation()}>
+            <header className="kanban-modal-header"><h3>項目編集</h3></header>
+            <div className="kanban-modal-body">
+              <div className="content-timetable-picker">
+                <label>項目を選択</label>
+                <div className="content-timetable-cards">
+                  {activeMeetingItems.map((item) => (
+                    <button
+                      className={`content-timetable-card ${selectedTimetableId === item.id ? "selected" : ""}`}
+                      type="button"
+                      key={item.id}
+                      onClick={() => selectContentTimetable(item.id)}
+                    >
+                      <span>{signboardLabel(item.signboardId)}</span>
+                      <span>{item.time}分</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="kanban-field"><label>担当者</label><input value={contentDraft.person} onChange={(event) => setContentDraft({ ...contentDraft, person: event.target.value })} /></div>
+              <div className="kanban-field"><label>内容</label><textarea value={contentDraft.content} onChange={(event) => setContentDraft({ ...contentDraft, content: event.target.value })} /></div>
+              <div className="kanban-field"><label>原稿</label><textarea value={contentDraft.manuscript} onChange={(event) => setContentDraft({ ...contentDraft, manuscript: event.target.value })} /></div>
+              <div className="kanban-field"><label>URLリンク</label><input type="url" value={contentDraft.url} onChange={(event) => setContentDraft({ ...contentDraft, url: event.target.value })} /></div>
+
+            </div>
+            <footer className="kanban-modal-footer">
+              <button className="kanban-btn" type="button" onClick={() => setContentDraftOpen(false)}>キャンセル</button>
+              <button className="kanban-btn kanban-btn-green" type="submit" disabled={!selectedTimetableId}>保存</button>
             </footer>
           </form>
         </div>

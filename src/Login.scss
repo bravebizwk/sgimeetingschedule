@@ -1,0 +1,226 @@
+.sgi-login {
+    --black: #000;
+    --white: #fff;
+    --yellow: #ffd400;
+    --blue: #00f;
+    --red: #f00;
+
+    min-height: 100vh;
+    padding: 1.25rem;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: var(--white);
+    color: var(--black);
+
+    font-family:
+        "Helvetica Neue",
+        Arial,
+        "Hiragino Kaku Gothic ProN",
+        "Yu Gothic",
+        sans-serif;
+
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+        border-radius: 0 !important;
+    }
+}
+
+.sgi-login-card {
+    width: 100%;
+    max-width: 440px;
+
+    border: 4px solid var(--black);
+    background: var(--white);
+
+    box-shadow: 10px 10px 0 var(--black);
+}
+
+.sgi-login-header {
+    padding: 1.5rem;
+
+    background: var(--yellow);
+    border-bottom: 4px solid var(--black);
+
+    text-align: center;
+
+    h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.6rem;
+        font-weight: 900;
+    }
+
+    p {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 900;
+    }
+}
+
+.sgi-login-form {
+    display: grid;
+    gap: 1.25rem;
+    padding: 1.75rem;
+}
+
+.sgi-login-field {
+    display: grid;
+    gap: 0.4rem;
+
+    label {
+        font-size: 0.85rem;
+        font-weight: 900;
+    }
+
+    input {
+        width: 100%;
+        min-height: 3rem;
+        padding: 0.65rem 0.75rem;
+
+        border: 3px solid var(--black);
+        background: var(--white);
+        color: var(--black);
+
+        font: inherit;
+        font-size: 1rem;
+        font-weight: 700;
+
+        &:focus {
+            outline: 3px solid var(--blue);
+            outline-offset: 2px;
+        }
+    }
+}
+
+.sgi-login-button {
+    min-height: 3.2rem;
+    padding: 0.75rem 1rem;
+
+    border: 3px solid var(--black);
+    background: var(--blue);
+    color: var(--white);
+
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 900;
+
+    cursor: pointer;
+    box-shadow: 4px 4px 0 var(--black);
+
+    &:hover:not(:disabled) {
+        transform: translate(-1px, -1px);
+        box-shadow: 5px 5px 0 var(--black);
+    }
+
+    &:active:not(:disabled) {
+        transform: translate(2px, 2px);
+        box-shadow: 1px 1px 0 var(--black);
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+}
+
+.sgi-login-error {
+    padding: 0.75rem;
+
+    border: 3px solid var(--red);
+    background: #fff0f0;
+    color: #a00000;
+
+    font-size: 0.85rem;
+    font-weight: 900;
+}
+
+.sgi-login-footer {
+    padding: 0.85rem;
+    border-top: 3px solid var(--black);
+
+    background: #f4f4f4;
+    text-align: center;
+
+    font-size: 0.75rem;
+    font-weight: 900;
+}
+
+@media (max-width: 520px) {
+    .sgi-login {
+        padding: 1rem;
+    }
+
+    .sgi-login-card {
+        box-shadow: 6px 6px 0 var(--black);
+    }
+
+    .sgi-login-header {
+        padding: 1.1rem;
+
+        h1 {
+            font-size: 1.25rem;
+        }
+    }
+
+    .sgi-login-form {
+        padding: 1.25rem;
+    }
+}
+
+// ==========================================
+// SGI Password Reset
+// ==========================================
+
+.sgi-reset-description {
+    margin: 0;
+    padding: 1rem;
+
+    border: 3px solid #000;
+    background: #ffd400;
+
+    font-size: 0.9rem;
+    font-weight: 800;
+    line-height: 1.7;
+}
+
+.sgi-reset-success {
+    padding: 0.85rem;
+
+    border: 3px solid #00a651;
+    background: #e8fff1;
+    color: #006b35;
+
+    font-size: 0.9rem;
+    font-weight: 900;
+}
+
+.sgi-reset-back {
+    min-height: 2.8rem;
+    padding: 0.6rem 1rem;
+
+    border: 3px solid #000;
+    background: #fff;
+    color: #000;
+
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 900;
+
+    cursor: pointer;
+    box-shadow: 3px 3px 0 #000;
+
+    &:hover {
+        background: #ffd400;
+        transform: translate(-1px, -1px);
+        box-shadow: 4px 4px 0 #000;
+    }
+
+    &:active {
+        transform: translate(2px, 2px);
+        box-shadow: 1px 1px 0 #000;
+    }
+}

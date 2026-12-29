@@ -1,31 +1,160 @@
+// =====================================================
+// sgimeetingschedule
+// Database: Neon PostgreSQL
+// ORM: Prisma 7
+// =====================================================
+
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
+
+// =====================================================
+// 1. users
+// ユーザー・ログイン管理
+// =====================================================
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("user")
+
+  jobtitle     String
+  jobarea      String
+  jobregion    String
+
+  createdAt    DateTime @default(now())
+
+  @@map("users")
+}
+
+
+// =====================================================
+// 2. meeting_titles
+// 会合名マスター
+// =====================================================
+
+model MeetingTitle {
+  id     String @id @default(uuid()) @db.Uuid
+  name   String @unique
+
+  @@map("meeting_titles")
+}
+
+
+// =====================================================
+// 3. titles
+// 会議開催情報
+// =====================================================
+
 model Title {
-  id        String     @id @default(uuid()) @db.Uuid
-  title     String
-  date      DateTime
-  time      String
-  place     String
-  timetables Timetable[]
+  id           String   @id @default(uuid()) @db.Uuid
+
+  title        String
+  date         DateTime @db.Date
+  time         String
+  place        String
+
+  totalMinutes Int      @default(100)
+
+  jobtitle     String
+  jobarea      String
+  jobregion    String
+
+  timetables   Timetable[]
 
   @@map("titles")
 }
 
-model Timetable {
-  id        String @id @default(uuid()) @db.Uuid
-  titleId   String @db.Uuid
-  time      Int
-  label     String
-  sortOrder Int
 
-  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+// =====================================================
+// 4. signboards
+// 看板マスター
+// =====================================================
+
+model Signboard {
+  id         String @id @default(uuid()) @db.Uuid
+
+  label      String
+  color      String @default("#00a651")
+
+  timetables Timetable[]
+
+  @@map("signboards")
+}
+
+
+// =====================================================
+// 5. timetables
+// 会議進行表
+// =====================================================
+
+model Timetable {
+  id          String @id @default(uuid()) @db.Uuid
+
+  titleId     String @db.Uuid
+  signboardId String @db.Uuid
+
+  // 所要時間（分単位の整数）
+  time        Int    @default(5)
+
+  // 表示順
+  sortOrder   Int    @default(0)
+
+  // 会議との関連
+  title       Title @relation(
+    fields: [titleId],
+    references: [id],
+    onDelete: Cascade
+  )
+
+  // 看板との関連
+  signboard   Signboard @relation(
+    fields: [signboardId],
+    references: [id]
+  )
+
+  // コンテンツとの関連（1対1）
+  content     Content?
+
+  @@index([titleId, sortOrder])
+  @@index([signboardId])
 
   @@map("timetables")
+}
+
+
+// =====================================================
+// 6. contents
+// 進行項目の詳細
+// =====================================================
+
+model Content {
+  id          String @id @default(uuid()) @db.Uuid
+
+  // 1つの進行項目につきコンテンツ1件
+  timetableId String @unique @db.Uuid
+
+  person      String @default("")
+
+  content     String @default("") @db.Text
+
+  url         String @default("")
+
+  manuscript  String @default("") @db.Text
+
+  timetable   Timetable @relation(
+    fields: [timetableId],
+    references: [id],
+    onDelete: Cascade
+  )
+
+  @@map("contents")
 }
