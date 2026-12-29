@@ -114,6 +114,16 @@ export default function MeetingSchedule() {
   const [meetingDraftOpen, setMeetingDraftOpen] = useState(false);
   const [meetingTitleDraftOpen, setMeetingTitleDraftOpen] = useState(false);
   const [signboardDraftOpen, setSignboardDraftOpen] = useState(false);
+  const [meetingTitleListOpen, setMeetingTitleListOpen] = useState(false);
+  const [signboardListOpen, setSignboardListOpen] = useState(false);
+  const [meetingTitleDeleteId, setMeetingTitleDeleteId] = useState("");
+  const [signboardDeleteId, setSignboardDeleteId] = useState("");
+  const [meetingTitleDbRows, setMeetingTitleDbRows] = useState<MeetingTitle[]>([]);
+  const [signboardDbRows, setSignboardDbRows] = useState<Signboard[]>([]);
+  const [meetingTitleDbLoading, setMeetingTitleDbLoading] = useState(false);
+  const [signboardDbLoading, setSignboardDbLoading] = useState(false);
+  const [meetingTitleDbError, setMeetingTitleDbError] = useState("");
+  const [signboardDbError, setSignboardDbError] = useState("");
   const [itemDraftOpen, setItemDraftOpen] = useState(false);
   const [contentDraftOpen, setContentDraftOpen] = useState(false);
   const [contents, setContents] = useState<TimetableContent[]>(() => loadArray(CONTENTS_KEY, []));
@@ -193,6 +203,8 @@ export default function MeetingSchedule() {
     setMeetingDraft((current) => ({ ...current, title: title.name }));
     setMeetingTitleDraft("");
     setMeetingTitleDraftOpen(false);
+    setMeetingTitleListOpen(false);
+    setMeetingTitleDeleteId("");
   };
 
   const addSignboard = (event: FormEvent) => {
@@ -203,6 +215,86 @@ export default function MeetingSchedule() {
     setItemDraft((current) => ({ ...current, signboardId: signboard.id }));
     setSignboardDraft("");
     setSignboardDraftOpen(false);
+    setSignboardListOpen(false);
+    setSignboardDeleteId("");
+  };
+
+  const closeMeetingTitleDraft = () => {
+    setMeetingTitleDraftOpen(false);
+    setMeetingTitleListOpen(false);
+    setMeetingTitleDeleteId("");
+  };
+
+  const closeSignboardDraft = () => {
+    setSignboardDraftOpen(false);
+    setSignboardListOpen(false);
+    setSignboardDeleteId("");
+  };
+
+  const fetchMeetingTitlesFromDb = async () => {
+    setMeetingTitleDbLoading(true);
+    setMeetingTitleDbError("");
+    try {
+      const response = await fetch("/api/meeting-titles", { cache: "no-store" });
+      const payload = await response.json() as { success?: boolean; error?: string; data?: MeetingTitle[] };
+      if (!response.ok || payload.success !== true || !Array.isArray(payload.data)) {
+        throw new Error(payload.error ?? "会議名一覧の取得に失敗しました");
+      }
+      setMeetingTitleDbRows(payload.data);
+    } catch (error) {
+      setMeetingTitleDbError(error instanceof Error ? error.message : "会議名一覧の取得に失敗しました");
+    } finally {
+      setMeetingTitleDbLoading(false);
+    }
+  };
+
+  const fetchSignboardsFromDb = async () => {
+    setSignboardDbLoading(true);
+    setSignboardDbError("");
+    try {
+      const response = await fetch("/api/signboards", { cache: "no-store" });
+      const payload = await response.json() as { success?: boolean; error?: string; data?: Signboard[] };
+      if (!response.ok || payload.success !== true || !Array.isArray(payload.data)) {
+        throw new Error(payload.error ?? "看板・項目名一覧の取得に失敗しました");
+      }
+      setSignboardDbRows(payload.data);
+    } catch (error) {
+      setSignboardDbError(error instanceof Error ? error.message : "看板・項目名一覧の取得に失敗しました");
+    } finally {
+      setSignboardDbLoading(false);
+    }
+  };
+
+  const deleteMeetingTitle = async () => {
+    if (!meetingTitleDeleteId) return;
+    setMeetingTitleDbError("");
+    try {
+      const response = await fetch(`/api/meeting-titles?id=${encodeURIComponent(meetingTitleDeleteId)}`, { method: "DELETE" });
+      const payload = await response.json() as { success?: boolean; error?: string };
+      if (!response.ok || payload.success !== true) {
+        throw new Error(payload.error ?? "会議名の削除に失敗しました");
+      }
+      setMeetingTitleDbRows((current) => current.filter((title) => title.id !== meetingTitleDeleteId));
+      setMeetingTitleDeleteId("");
+    } catch (error) {
+      setMeetingTitleDbError(error instanceof Error ? error.message : "会議名の削除に失敗しました");
+    }
+  };
+
+  const deleteSignboard = async () => {
+    if (!signboardDeleteId) return;
+    setSignboardDbError("");
+    try {
+      const response = await fetch(`/api/signboards?id=${encodeURIComponent(signboardDeleteId)}`, { method: "DELETE" });
+      const payload = await response.json() as { success?: boolean; error?: string };
+      if (!response.ok || payload.success !== true) {
+        throw new Error(payload.error ?? "看板・項目名の削除に失敗しました");
+      }
+      setSignboardDbRows((current) => current.filter((signboard) => signboard.id !== signboardDeleteId));
+      setSignboardDeleteId("");
+    } catch (error) {
+      setSignboardDbError(error instanceof Error ? error.message : "看板・項目名の削除に失敗しました");
+    }
   };
 
   const addItem = (event: FormEvent) => {
@@ -606,30 +698,88 @@ export default function MeetingSchedule() {
       )}
 
       {meetingTitleDraftOpen && (
-        <div className="kanban-modal-overlay" role="presentation" onMouseDown={() => setMeetingTitleDraftOpen(false)}>
+        <div className="kanban-modal-overlay" role="presentation" onMouseDown={closeMeetingTitleDraft}>
           <form className="kanban-modal" onSubmit={addMeetingTitle} onMouseDown={(event) => event.stopPropagation()}>
             <header className="kanban-modal-header"><h3>会合名追加</h3></header>
             <div className="kanban-modal-body">
               <div className="kanban-field"><label>会議名</label><input required value={meetingTitleDraft} onChange={(event) => setMeetingTitleDraft(event.target.value)} /></div>
+              {meetingTitleListOpen && (
+                <div className="kanban-delete-list">
+                  <label>保存済みの会議名</label>
+                  {meetingTitleDbLoading ? <p>一覧を取得しています...</p> : meetingTitleDbRows.length > 0 ? meetingTitleDbRows.map((title) => (
+                    <label className={`kanban-delete-row ${meetingTitleDeleteId === title.id ? "selected" : ""}`} key={title.id}>
+                      <input
+                        type="radio"
+                        name="meeting-title-delete"
+                        checked={meetingTitleDeleteId === title.id}
+                        onChange={() => setMeetingTitleDeleteId(title.id)}
+                      />
+                      <span>{title.name}</span>
+                    </label>
+                  )) : <p>保存済みの会議名はありません。</p>}
+                  {meetingTitleDbError && <p role="alert">{meetingTitleDbError}</p>}
+                  <button className="kanban-btn kanban-btn-red" type="button" disabled={!meetingTitleDeleteId || meetingTitleDbLoading} onClick={() => void deleteMeetingTitle()}>選択項目を削除</button>
+                </div>
+              )}
             </div>
             <footer className="kanban-modal-footer">
-              <button className="kanban-btn" type="button" onClick={() => setMeetingTitleDraftOpen(false)}>キャンセル</button>
-              <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              <button className="kanban-btn" type="button" onClick={closeMeetingTitleDraft}>キャンセル</button>
+              <div className="kanban-modal-actions">
+                <button className="kanban-btn" type="button" onClick={() => {
+                  if (meetingTitleListOpen) {
+                    setMeetingTitleListOpen(false);
+                  } else {
+                    setMeetingTitleDeleteId("");
+                    setMeetingTitleListOpen(true);
+                    void fetchMeetingTitlesFromDb();
+                  }
+                }}>編集</button>
+                <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              </div>
             </footer>
           </form>
         </div>
       )}
 
       {signboardDraftOpen && (
-        <div className="kanban-modal-overlay" role="presentation" onMouseDown={() => setSignboardDraftOpen(false)}>
+        <div className="kanban-modal-overlay" role="presentation" onMouseDown={closeSignboardDraft}>
           <form className="kanban-modal" onSubmit={addSignboard} onMouseDown={(event) => event.stopPropagation()}>
             <header className="kanban-modal-header"><h3>内容追加</h3></header>
             <div className="kanban-modal-body">
               <div className="kanban-field"><label>看板・項目名</label><input required value={signboardDraft} onChange={(event) => setSignboardDraft(event.target.value)} /></div>
+              {signboardListOpen && (
+                <div className="kanban-delete-list">
+                  <label>保存済みの看板・項目名</label>
+                  {signboardDbLoading ? <p>一覧を取得しています...</p> : signboardDbRows.length > 0 ? signboardDbRows.map((signboard) => (
+                    <label className={`kanban-delete-row ${signboardDeleteId === signboard.id ? "selected" : ""}`} key={signboard.id}>
+                      <input
+                        type="radio"
+                        name="signboard-delete"
+                        checked={signboardDeleteId === signboard.id}
+                        onChange={() => setSignboardDeleteId(signboard.id)}
+                      />
+                      <span>{signboard.label}</span>
+                    </label>
+                  )) : <p>保存済みの看板・項目名はありません。</p>}
+                  {signboardDbError && <p role="alert">{signboardDbError}</p>}
+                  <button className="kanban-btn kanban-btn-red" type="button" disabled={!signboardDeleteId || signboardDbLoading} onClick={() => void deleteSignboard()}>選択項目を削除</button>
+                </div>
+              )}
             </div>
             <footer className="kanban-modal-footer">
-              <button className="kanban-btn" type="button" onClick={() => setSignboardDraftOpen(false)}>キャンセル</button>
-              <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              <button className="kanban-btn" type="button" onClick={closeSignboardDraft}>キャンセル</button>
+              <div className="kanban-modal-actions">
+                <button className="kanban-btn" type="button" onClick={() => {
+                  if (signboardListOpen) {
+                    setSignboardListOpen(false);
+                  } else {
+                    setSignboardDeleteId("");
+                    setSignboardListOpen(true);
+                    void fetchSignboardsFromDb();
+                  }
+                }}>編集</button>
+                <button className="kanban-btn kanban-btn-green" type="submit">保存</button>
+              </div>
             </footer>
           </form>
         </div>
