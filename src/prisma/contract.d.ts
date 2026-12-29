@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'662f73ccb9d000e63358bc7b8fb858810969503cd537523b3ec69d6f241065b8'>;
+  StorageHashBase<'0431411c9e55d5c76b4982d2c22805e5a4aefe284158e718269a28e024794922'>;
 export type ExecutionHash =
-  ExecutionHashBase<'376592c642bd9c5164c66024c17342c5610a3dc2a139a1cef660b76ecaeb0e30'>;
+  ExecutionHashBase<'8c9d05e38f9be62e8bb4f05e2283622000878192a96ae14535b7db8ecd89ea8a'>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
 
@@ -334,17 +334,27 @@ export namespace Models {
     timetable: public_Timetable;
     readonly [RelationKeys]?: 'timetable';
   };
+  export type public_ContentTitle = {
+    id: FieldOutputTypes['public']['ContentTitle']['id'];
+    name: FieldOutputTypes['public']['ContentTitle']['name'];
+    sortOrder: FieldOutputTypes['public']['ContentTitle']['sortOrder'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_MeetingTitle = {
     id: FieldOutputTypes['public']['MeetingTitle']['id'];
     name: FieldOutputTypes['public']['MeetingTitle']['name'];
-    readonly [RelationKeys]?: never;
+    sortOrder: FieldOutputTypes['public']['MeetingTitle']['sortOrder'];
+    signboards: public_Signboard[];
+    readonly [RelationKeys]?: 'signboards';
   };
   export type public_Signboard = {
     color: FieldOutputTypes['public']['Signboard']['color'];
     id: FieldOutputTypes['public']['Signboard']['id'];
     label: FieldOutputTypes['public']['Signboard']['label'];
+    meetingTitleId: FieldOutputTypes['public']['Signboard']['meetingTitleId'];
+    meetingTitle: public_MeetingTitle | null;
     timetables: public_Timetable[];
-    readonly [RelationKeys]?: 'timetables';
+    readonly [RelationKeys]?: 'meetingTitle' | 'timetables';
   };
   export type public_Timetable = {
     id: FieldOutputTypes['public']['Timetable']['id'];
@@ -364,6 +374,7 @@ export namespace Models {
     jobregion: FieldOutputTypes['public']['Title']['jobregion'];
     jobtitle: FieldOutputTypes['public']['Title']['jobtitle'];
     place: FieldOutputTypes['public']['Title']['place'];
+    sortOrder: FieldOutputTypes['public']['Title']['sortOrder'];
     time: FieldOutputTypes['public']['Title']['time'];
     title: FieldOutputTypes['public']['Title']['title'];
     totalMinutes: FieldOutputTypes['public']['Title']['totalMinutes'];
@@ -387,6 +398,7 @@ export namespace Models {
 export declare const models: {
   public: {
     Content: Models.public_Content;
+    ContentTitle: Models.public_ContentTitle;
     MeetingTitle: Models.public_MeetingTitle;
     Signboard: Models.public_Signboard;
     Timetable: Models.public_Timetable;
@@ -413,6 +425,42 @@ type ContractBase = Omit<
         readonly kind: 'postgres-schema';
         readonly entries: {
           readonly table: {
+            readonly content_titles: {
+              columns: {
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly sortOrder: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'content_titles_name_key';
+                  readonly columns: readonly ['name'];
+                  readonly unique: true;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly contents: {
               columns: {
                 readonly content: {
@@ -506,6 +554,16 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly sortOrder: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
@@ -542,11 +600,36 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly meetingTitleId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
-              indexes: readonly [];
-              foreignKeys: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'signboards_meetingTitleId_idx';
+                  readonly columns: readonly ['meetingTitleId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'signboards';
+                    readonly columns: readonly ['meetingTitleId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'meeting_titles';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
             };
             readonly timetables: {
               columns: {
@@ -668,6 +751,16 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly sortOrder: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
                 readonly time: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -781,6 +874,10 @@ type ContractBase = Omit<
   readonly target: 'postgres';
   readonly targetFamily: 'sql';
   readonly roots: {
+    readonly content_titles: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ContentTitle';
+    };
     readonly contents: { readonly namespace: 'public' & NamespaceId; readonly model: 'Content' };
     readonly meeting_titles: {
       readonly namespace: 'public' & NamespaceId;
@@ -855,6 +952,32 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ContentTitle: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly sortOrder: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'content_titles';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly name: { readonly column: 'name' };
+                readonly sortOrder: { readonly column: 'sortOrder' };
+              };
+            };
+          };
           readonly MeetingTitle: {
             readonly fields: {
               readonly id: {
@@ -865,14 +988,31 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly sortOrder: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
             };
-            readonly relations: Record<string, never>;
+            readonly relations: {
+              readonly signboards: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Signboard';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['meetingTitleId'];
+                };
+              };
+            };
             readonly storage: {
               readonly table: 'meeting_titles';
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly id: { readonly column: 'id' };
                 readonly name: { readonly column: 'name' };
+                readonly sortOrder: { readonly column: 'sortOrder' };
               };
             };
           };
@@ -890,8 +1030,24 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly meetingTitleId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
             };
             readonly relations: {
+              readonly meetingTitle: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MeetingTitle';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['meetingTitleId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
               readonly timetables: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -911,6 +1067,7 @@ type ContractBase = Omit<
                 readonly color: { readonly column: 'color' };
                 readonly id: { readonly column: 'id' };
                 readonly label: { readonly column: 'label' };
+                readonly meetingTitleId: { readonly column: 'meetingTitleId' };
               };
             };
           };
@@ -1013,6 +1170,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly sortOrder: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly time: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -1049,6 +1210,7 @@ type ContractBase = Omit<
                 readonly jobregion: { readonly column: 'jobregion' };
                 readonly jobtitle: { readonly column: 'jobtitle' };
                 readonly place: { readonly column: 'place' };
+                readonly sortOrder: { readonly column: 'sortOrder' };
                 readonly time: { readonly column: 'time' };
                 readonly title: { readonly column: 'title' };
                 readonly totalMinutes: { readonly column: 'totalMinutes' };
@@ -1149,6 +1311,14 @@ type ContractBase = Omit<
     readonly executionHash: ExecutionHash;
     readonly mutations: {
       readonly defaults: readonly [
+        {
+          readonly onCreate: { readonly id: 'uuidv4'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'content_titles';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
         {
           readonly onCreate: { readonly id: 'uuidv4'; readonly kind: 'generator' };
           readonly ref: {

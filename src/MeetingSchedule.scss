@@ -141,7 +141,9 @@
 .content-timetable-picker { display: grid; gap: .45rem; }
 .content-timetable-picker > label { font-size: .8rem; font-weight: 900; }
 .content-timetable-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
-.content-timetable-card { display: flex; justify-content: space-between; gap: .75rem; width: 100%; padding: .55rem .65rem; border: 3px solid var(--black); background: var(--white); color: var(--black); font: inherit; font-weight: 900; cursor: pointer; text-align: left; }
+.content-timetable-card { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; padding: .55rem .65rem; border: 3px solid var(--black); background: var(--white); color: var(--black); font: inherit; font-weight: 900; cursor: pointer; text-align: left; }
+.content-timetable-card input { width: 1.1rem; height: 1.1rem; margin: 0; flex: 0 0 auto; cursor: pointer; }
+.content-timetable-card span:first-of-type { margin-right: auto; }
 .content-timetable-card.selected { background: var(--yellow); }
 
 @media (max-width: 800px) {

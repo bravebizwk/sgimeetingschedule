@@ -4,6 +4,10 @@
   "target": "postgres",
   "profileHash": "920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7",
   "roots": {
+    "content_titles": {
+      "model": "ContentTitle",
+      "namespace": "public"
+    },
     "contents": {
       "model": "Content",
       "namespace": "public"
@@ -121,6 +125,47 @@
               "table": "contents"
             }
           },
+          "ContentTitle": {
+            "fields": {
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sortOrder": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "id": {
+                  "column": "id"
+                },
+                "name": {
+                  "column": "name"
+                },
+                "sortOrder": {
+                  "column": "sortOrder"
+                }
+              },
+              "namespaceId": "public",
+              "table": "content_titles"
+            }
+          },
           "MeetingTitle": {
             "fields": {
               "id": {
@@ -136,9 +181,32 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "sortOrder": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
               }
             },
-            "relations": {},
+            "relations": {
+              "signboards": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "meetingTitleId"
+                  ]
+                },
+                "to": {
+                  "model": "Signboard",
+                  "namespace": "public"
+                }
+              }
+            },
             "storage": {
               "fields": {
                 "id": {
@@ -146,6 +214,9 @@
                 },
                 "name": {
                   "column": "name"
+                },
+                "sortOrder": {
+                  "column": "sortOrder"
                 }
               },
               "namespaceId": "public",
@@ -174,9 +245,32 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "meetingTitleId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
+              "meetingTitle": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "meetingTitleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "MeetingTitle",
+                  "namespace": "public"
+                }
+              },
               "timetables": {
                 "cardinality": "1:N",
                 "on": {
@@ -203,6 +297,9 @@
                 },
                 "label": {
                   "column": "label"
+                },
+                "meetingTitleId": {
+                  "column": "meetingTitleId"
                 }
               },
               "namespaceId": "public",
@@ -363,6 +460,13 @@
                   "kind": "scalar"
                 }
               },
+              "sortOrder": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "time": {
                 "nullable": false,
                 "type": {
@@ -421,6 +525,9 @@
                 },
                 "place": {
                   "column": "place"
+                },
+                "sortOrder": {
+                  "column": "sortOrder"
                 },
                 "time": {
                   "column": "time"
@@ -549,6 +656,45 @@
       "public": {
         "entries": {
           "table": {
+            "content_titles": {
+              "columns": {
+                "id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "sortOrder": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "name"
+                  ],
+                  "name": "content_titles_name_key",
+                  "unique": true
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "contents": {
               "columns": {
                 "content": {
@@ -648,6 +794,15 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "sortOrder": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
                 }
               },
               "foreignKeys": [],
@@ -687,10 +842,45 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "meetingTitleId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": true
                 }
               },
-              "foreignKeys": [],
-              "indexes": [],
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "signboards_meetingTitleId_idx"
+                  },
+                  "onDelete": "restrict",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "meetingTitleId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "signboards"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "meeting_titles"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "meetingTitleId"
+                  ],
+                  "name": "signboards_meetingTitleId_idx",
+                  "unique": false
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -834,6 +1024,15 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "sortOrder": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
                 "time": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -945,12 +1144,23 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "662f73ccb9d000e63358bc7b8fb858810969503cd537523b3ec69d6f241065b8"
+    "storageHash": "0431411c9e55d5c76b4982d2c22805e5a4aefe284158e718269a28e024794922"
   },
   "execution": {
-    "executionHash": "376592c642bd9c5164c66024c17342c5610a3dc2a139a1cef660b76ecaeb0e30",
+    "executionHash": "8c9d05e38f9be62e8bb4f05e2283622000878192a96ae14535b7db8ecd89ea8a",
     "mutations": {
       "defaults": [
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "content_titles",
+            "field": "id",
+            "namespace": "public"
+          }
+        },
         {
           "onCreate": {
             "id": "uuidv4",
